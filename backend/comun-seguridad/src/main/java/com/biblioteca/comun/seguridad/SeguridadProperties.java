@@ -3,7 +3,7 @@ package com.biblioteca.comun.seguridad;
 import java.time.Duration;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
-/** Propiedades {@code seguridad.*} compartidas por el monolito y los microservicios. */
+/** Propiedades {@code seguridad.*} compartidas por todos los microservicios. */
 @ConfigurationProperties("seguridad")
 public class SeguridadProperties {
 

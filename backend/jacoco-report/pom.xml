@@ -16,7 +16,7 @@
 	<dependencies>
 		<dependency>
 			<groupId>com.biblioteca</groupId>
-			<artifactId>monolito</artifactId>
+			<artifactId>prestamos-service</artifactId>
 		</dependency>
 		<dependency>
 			<groupId>com.biblioteca</groupId>

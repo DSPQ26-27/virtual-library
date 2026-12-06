@@ -8,7 +8,7 @@ if ($project -notmatch '^biblioteca-perf-[a-f0-9]{32}$') { throw 'Proyecto no v√
 $sql = @"
 BEGIN;
 -- Desde #102 el catalogo es del esquema "catalogo" (catalogo-service); la circulacion de cada copia
--- vive en public.ejemplares_circulacion (monolito, sin currentSchema en este entorno).
+-- vive en prestamos.ejemplares_circulacion (prestamos-service, #103).
 SET LOCAL search_path TO catalogo, public;
 DELETE FROM ejemplares WHERE libro_id IN (SELECT id FROM libros WHERE isbn IN
  ('978-84-376-0494-7','978-84-9759-381-9','978-84-206-5121-6','978-01-3235-088-4'));
@@ -40,7 +40,7 @@ INSERT INTO ejemplares (libro_id,codigo,estado,activo)
 SELECT l.id, 'PERF-' || l.isbn, CASE WHEN (substring(l.isbn,4,9)::int % 3)=0 THEN 'PRESTADO' ELSE 'DISPONIBLE' END,
  (substring(l.isbn,4,9)::int % 7)<>0
 FROM libros l WHERE l.isbn LIKE '978%' ON CONFLICT (codigo) DO NOTHING;
-INSERT INTO public.ejemplares_circulacion AS c (ejemplar_id, libro_id, activo, libro_retirado, estado, version, codigo)
+INSERT INTO prestamos.ejemplares_circulacion AS c (ejemplar_id, libro_id, activo, libro_retirado, estado, version, codigo)
 SELECT e.id, e.libro_id, e.activo, l.retirado, e.estado, 0, e.codigo
 FROM ejemplares e JOIN libros l ON l.id = e.libro_id
 ON CONFLICT (ejemplar_id) DO UPDATE SET libro_id = EXCLUDED.libro_id, activo = EXCLUDED.activo,

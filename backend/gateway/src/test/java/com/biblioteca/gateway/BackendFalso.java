@@ -35,7 +35,7 @@ final class BackendFalso implements AutoCloseable {
             intercambio.getResponseHeaders().add("Content-Type", "application/json");
             intercambio.getResponseHeaders().add("Set-Cookie", "XSRF-TOKEN=abc123; Path=/; SameSite=Lax");
             intercambio.getResponseHeaders().add("Set-Cookie", "BIBLIOTECA_TOKEN=jwt; Path=/; HttpOnly");
-            intercambio.sendResponseHeaders(nombre.equals("monolito") && uri.startsWith("/api/no-existe") ? 404 : 200,
+            intercambio.sendResponseHeaders(nombre.equals("prestamos") && uri.startsWith("/api/prestamos/no-existe") ? 404 : 200,
                 respuesta.length);
             intercambio.getResponseBody().write(respuesta);
             intercambio.close();

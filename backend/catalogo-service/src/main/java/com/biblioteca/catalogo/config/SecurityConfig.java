@@ -12,7 +12,7 @@ import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
 import org.springframework.security.web.csrf.CsrfTokenRepository;
 
-/** Mismas reglas que tenía el monolito para /api/libros/**; además /internal/** con el token interno. */
+/** Mismas reglas que tenía el antiguo monolito para /api/libros/**; además /internal/** con el token interno. */
 @Configuration
 public class SecurityConfig {
 

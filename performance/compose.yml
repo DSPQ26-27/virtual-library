@@ -13,22 +13,21 @@ services:
       timeout: 3s
       retries: 30
     networks: [perf]
-  # Desde #100/#101 el login vive en usuarios-service y la entrada es el gateway: el monolito
-  # ("backend", sin puerto publicado) consulta a Usuarios por /internal con PERF_INTERNAL_TOKEN.
-  # Desde #102 el catálogo (/api/libros) lo sirve catalogo-service, con sus tablas en el esquema
-  # "catalogo". Todos usan la misma base temporal; Usuarios crea las suyas en el esquema "usuarios".
-  backend:
+  # Desde #100/#101 el login vive en usuarios-service y la entrada es el gateway (el único con puerto
+  # publicado). /api/libros lo sirve catalogo-service (esquema "catalogo", #102) y préstamos y lista de
+  # espera prestamos-service (esquema "prestamos", #103), que consulta a Usuarios y a Catálogo por
+  # /internal con PERF_INTERNAL_TOKEN. Todos usan la misma base temporal, cada uno en su esquema.
+  prestamos:
     build:
-      context: ../backend/monolito/target
+      context: ../backend/prestamos-service/target
       dockerfile: ../../../performance/Dockerfile
       args:
-        JAR: monolito-0.0.1-SNAPSHOT.jar
+        JAR: prestamos-service-0.0.1-SNAPSHOT.jar
     environment:
-      SERVER_PORT: 8082
-      SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/biblioteca_performance
+      SERVER_PORT: 8083
+      SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/biblioteca_performance?currentSchema=prestamos
       SPRING_DATASOURCE_USERNAME: perf_user
       SPRING_DATASOURCE_PASSWORD: ${PERF_DB_PASSWORD:?Defina una contraseña temporal exclusiva}
-      DB_PASSWORD: ${PERF_DB_PASSWORD:?Defina una contraseña temporal exclusiva}
       JWT_SECRET: ${PERF_JWT_SECRET:?Defina un secreto JWT temporal de al menos 32 bytes}
       INTERNAL_TOKEN: ${PERF_INTERNAL_TOKEN:?Defina un token interno temporal}
       SERVICIOS_USUARIOS_URL: http://usuarios:8081
@@ -50,7 +49,7 @@ services:
       SPRING_DATASOURCE_PASSWORD: ${PERF_DB_PASSWORD:?Defina una contraseña temporal exclusiva}
       JWT_SECRET: ${PERF_JWT_SECRET:?Defina un secreto JWT temporal de al menos 32 bytes}
       INTERNAL_TOKEN: ${PERF_INTERNAL_TOKEN:?Defina un token interno temporal}
-      SERVICIOS_PRESTAMOS_URL: http://backend:8082
+      SERVICIOS_PRESTAMOS_URL: http://prestamos:8083
     depends_on:
       db:
         condition: service_healthy
@@ -81,9 +80,9 @@ services:
     environment:
       SERVER_PORT: 8080
       SERVICIOS_USUARIOS_URL: http://usuarios:8081
-      SERVICIOS_MONOLITO_URL: http://backend:8082
+      SERVICIOS_PRESTAMOS_URL: http://prestamos:8083
       SERVICIOS_CATALOGO_URL: http://catalogo:8082
-    depends_on: [backend, usuarios, catalogo]
+    depends_on: [prestamos, usuarios, catalogo]
     ports:
       - "127.0.0.1:${PERF_HTTP_PORT:?Defina un puerto local}:8080"
     networks: [perf]

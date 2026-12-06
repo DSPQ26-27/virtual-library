@@ -13,7 +13,7 @@
 	<version>0.0.1-SNAPSHOT</version>
 	<packaging>pom</packaging>
 	<name>backend</name>
-	<description>POM padre del backend de la Biblioteca Virtual (monolito y futuros microservicios)</description>
+	<description>POM padre del backend de la Biblioteca Virtual (gateway y microservicios)</description>
 	<url/>
 	<licenses>
 		<license/>
@@ -35,7 +35,6 @@
 		<module>catalogo-service</module>
 		<module>prestamos-service</module>
 		<module>importacion-service</module>
-		<module>monolito</module>
 		<module>jacoco-report</module>
 	</modules>
 
@@ -48,8 +47,8 @@
 		<jacoco.lineas.minimo>0.80</jacoco.lineas.minimo>
 		<!-- Permite filtrar con -Dtest=... desde la raíz sin fallar en módulos sin pruebas. -->
 		<surefire.failIfNoSpecifiedTests>false</surefire.failIfNoSpecifiedTests>
-		<!-- spring-boot:run solo arranca los módulos que lo activan (monolito); así funciona
-		     "mvn -pl monolito -am spring-boot:run" compilando también comun-seguridad. -->
+		<!-- spring-boot:run solo arranca los módulos que lo activan (los servicios); así funciona
+		     "mvn -pl prestamos-service -am spring-boot:run" compilando también comun-seguridad. -->
 		<spring-boot.run.skip>true</spring-boot.run.skip>
 	</properties>
 
@@ -74,7 +73,7 @@
 			</dependency>
 			<dependency>
 				<groupId>com.biblioteca</groupId>
-				<artifactId>monolito</artifactId>
+				<artifactId>prestamos-service</artifactId>
 				<version>${project.version}</version>
 			</dependency>
 		</dependencies>

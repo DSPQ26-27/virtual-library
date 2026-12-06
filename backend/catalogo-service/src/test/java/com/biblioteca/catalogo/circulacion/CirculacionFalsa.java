@@ -16,7 +16,7 @@ import org.springframework.web.client.ResourceAccessException;
 
 /**
  * Circulación (servicio de Préstamos) simulada en memoria para las pruebas de Catálogo. Sustituye al
- * cliente HTTP real ({@code @Primary}) y aplica las mismas reglas que el monolito: upsert idempotente,
+ * cliente HTTP real ({@code @Primary}) y aplica las mismas reglas que prestamos-service: upsert idempotente,
  * 409 al retirar o marcar DISPONIBLE una copia con préstamo activo, versión que crece en cada cambio
  * de estado. Puede simular préstamos y devoluciones y una caída del servicio.
  */

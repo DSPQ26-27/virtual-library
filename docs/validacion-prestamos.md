@@ -14,8 +14,8 @@ Boot y PostgreSQL: modelo de datos (#57), endpoint y reglas (#58) e interfaz (#5
 
 Tests de préstamos:
 
-- `backend/monolito/src/test/java/com/biblioteca/backend/prestamo/PrestamoPersistenceTests.java` (9 tests)
-- `backend/monolito/src/test/java/com/biblioteca/backend/prestamo/PrestamoIntegrationTests.java` (13 tests, 14 ejecuciones)
+- `backend/prestamos-service/src/test/java/com/biblioteca/prestamos/prestamo/PrestamoPersistenceTests.java` (9 tests)
+- `backend/prestamos-service/src/test/java/com/biblioteca/prestamos/prestamo/PrestamoIntegrationTests.java` (13 tests, 14 ejecuciones)
 - `frontend/tests/loans.test.js` (9 tests)
 
 ## Criterios comprobados

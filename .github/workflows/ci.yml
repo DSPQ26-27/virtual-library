@@ -57,14 +57,14 @@ jobs:
       - name: Comprobar Docker
         run: docker info
       - name: Ejecutar pruebas PostgreSQL aisladas
-        run: mvn --batch-mode --no-transfer-progress -pl monolito,usuarios-service,catalogo-service,importacion-service -am '-Dtest=*Postgres*IT' '-Dsurefire.failIfNoSpecifiedTests=false' -Djacoco.skip=true test
+        run: mvn --batch-mode --no-transfer-progress -pl usuarios-service,catalogo-service,prestamos-service,importacion-service -am '-Dtest=*Postgres*IT' '-Dsurefire.failIfNoSpecifiedTests=false' -Djacoco.skip=true test
       - name: Publicar resultados PostgreSQL
         if: always()
         uses: actions/upload-artifact@v7
         with:
           name: postgres-informes
           path: |
-            backend/monolito/target/surefire-reports/
+            backend/prestamos-service/target/surefire-reports/
             backend/usuarios-service/target/surefire-reports/
             backend/catalogo-service/target/surefire-reports/
             backend/importacion-service/target/surefire-reports/
@@ -160,7 +160,7 @@ jobs:
         with:
           name: backend-jar
           path: |
-            backend/monolito/target/monolito-0.0.1-SNAPSHOT.jar
+            backend/prestamos-service/target/prestamos-service-0.0.1-SNAPSHOT.jar
             backend/usuarios-service/target/usuarios-service-0.0.1-SNAPSHOT.jar
             backend/catalogo-service/target/catalogo-service-0.0.1-SNAPSHOT.jar
             backend/importacion-service/target/importacion-service-0.0.1-SNAPSHOT.jar

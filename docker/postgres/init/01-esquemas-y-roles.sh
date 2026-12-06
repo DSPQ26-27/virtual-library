@@ -6,14 +6,15 @@
 #
 # Un esquema por servicio y un rol por servicio con privilegios SOLO sobre su esquema:
 #   usuarios    -> usuarios_user     (usuarios-service)
-#   monolito    -> monolito_user     (monolito: préstamos, lista de espera y circulación)
 #   catalogo    -> catalogo_user     (catalogo-service)
-#   prestamos   -> prestamos_user    (prestamos-service, futuro)
+#   prestamos   -> prestamos_user    (prestamos-service: préstamos, lista de espera y circulación)
 #   importacion -> importacion_user  (importacion-service)
+# El esquema de transición "monolito" (rol monolito_user) ya no se crea en instalaciones nuevas. En un
+# volumen antiguo sigue existiendo con sus datos: copiarlos con scripts/migrar-prestamos.ps1 y después
+# borrarlo con scripts/limpiar-esquema-monolito.ps1.
 # Cada rol es dueño de su esquema (Flyway crea allí sus tablas y su flyway_schema_history) y no
 # tiene USAGE sobre los demás: un servicio no puede leer ni escribir las tablas de otro.
-# Un rol sin contraseña definida se crea con NOLOGIN (servicio aún no desplegado); en cuanto se
-# define, la siguiente ejecución le da LOGIN con esa contraseña.
+# Todas las contraseñas son obligatorias; si se cambian en el .env, la siguiente ejecución las aplica.
 set -eu
 
 psql_admin() {
@@ -21,7 +22,7 @@ psql_admin() {
 }
 
 # Base común: nadie salvo los roles de servicio se conecta; public sin permisos de creación.
-# pg_trgm lo instala aquí el superusuario (la migración V6 del monolito usa IF NOT EXISTS).
+# pg_trgm lo instala aquí el superusuario (la V2 de Catálogo usa IF NOT EXISTS).
 psql_admin -v db="$POSTGRES_DB" <<'SQL'
 REVOKE ALL ON DATABASE :"db" FROM PUBLIC;
 REVOKE CREATE ON SCHEMA public FROM PUBLIC;
@@ -45,7 +46,6 @@ SQL
 }
 
 crear_esquema usuarios    usuarios_user    "${USUARIOS_DB_PASSWORD:?Define USUARIOS_DB_PASSWORD}"
-crear_esquema monolito    monolito_user    "${MONOLITO_DB_PASSWORD:?Define MONOLITO_DB_PASSWORD}"
 crear_esquema catalogo    catalogo_user    "${CATALOGO_DB_PASSWORD:?Define CATALOGO_DB_PASSWORD}"
-crear_esquema prestamos   prestamos_user   "${PRESTAMOS_DB_PASSWORD:-}"
+crear_esquema prestamos   prestamos_user   "${PRESTAMOS_DB_PASSWORD:?Define PRESTAMOS_DB_PASSWORD}"
 crear_esquema importacion importacion_user "${IMPORTACION_DB_PASSWORD:?Define IMPORTACION_DB_PASSWORD}"

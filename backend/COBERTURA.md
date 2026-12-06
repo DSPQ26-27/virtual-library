@@ -4,15 +4,15 @@ Desde `backend` (proyecto Maven multimódulo), ejecutar la suite habitual y gene
 
 ```powershell
 .\mvnw.cmd verify
-Invoke-Item .\monolito\target\site\jacoco\index.html
+Invoke-Item .\jacoco-report\target\site\jacoco-aggregate\index.html
 ```
 
 También se puede utilizar `mvn verify` con Maven instalado (`mvn test` genera los
 informes por módulo, pero no la comprobación de umbral ni el informe agregado).
 Cada módulo con pruebas genera su informe en `<módulo>/target/site/jacoco/`; para
-el monolito, el XML está en `monolito/target/site/jacoco/jacoco.xml`, el CSV en
-`monolito/target/site/jacoco/jacoco.csv` y los datos de ejecución en
-`monolito/target/jacoco.exec`. El módulo `jacoco-report` genera en `verify` un
+un servicio, por ejemplo Préstamos, el XML está en `prestamos-service/target/site/jacoco/jacoco.xml`, el CSV en
+`prestamos-service/target/site/jacoco/jacoco.csv` y los datos de ejecución en
+`prestamos-service/target/jacoco.exec`. El módulo `jacoco-report` genera en `verify` un
 informe agregado de todos los módulos en `jacoco-report/target/site/jacoco-aggregate/`.
 El informe incluye todas las clases
 de producción, sin exclusiones configuradas. La cobertura de esta orden procede

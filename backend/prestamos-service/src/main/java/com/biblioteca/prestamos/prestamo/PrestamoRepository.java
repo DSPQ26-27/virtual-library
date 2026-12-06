@@ -1,0 +1,42 @@
+package com.biblioteca.prestamos.prestamo;
+
+import java.time.LocalDateTime;
+import java.util.List;
+import java.util.Optional;
+import jakarta.persistence.LockModeType;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
+
+public interface PrestamoRepository extends JpaRepository<Prestamo, Long> {
+
+    /** Préstamos de un usuario en una sola consulta; los títulos se piden después a Catálogo. */
+    @Query("""
+        SELECT new com.biblioteca.prestamos.prestamo.PrestamoListadoResponse$Fila(
+            p.id, e.libroId, p.fechaPrestamo, p.fechaVencimiento, p.fechaDevolucion, p.estado, p.numeroRenovaciones)
+        FROM Prestamo p JOIN p.ejemplar e
+        WHERE p.usuarioId = :usuarioId
+        """)
+    List<PrestamoListadoResponse.Fila> listarPropios(@Param("usuarioId") Long usuarioId);
+
+    /** Para devolver o renovar, con el bloqueo global ya tomado. */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT p FROM Prestamo p WHERE p.id = :id AND p.usuarioId = :usuarioId")
+    Optional<Prestamo> findPropioParaActualizar(@Param("id") Long id, @Param("usuarioId") Long usuarioId);
+
+    @Query("SELECT COUNT(p) > 0 FROM Prestamo p WHERE p.ejemplar.ejemplarId = :ejemplarId AND p.estado = com.biblioteca.prestamos.prestamo.EstadoPrestamo.ACTIVO")
+    boolean tienePrestamoActivo(@Param("ejemplarId") Long ejemplarId);
+
+    /** Préstamos de un usuario en un estado; con ACTIVO se comprueba el límite de 5 (US07). */
+    long countByUsuarioIdAndEstado(Long usuarioId, EstadoPrestamo estado);
+
+    boolean existsByUsuarioIdAndEstadoAndFechaVencimientoBefore(
+        Long usuarioId, EstadoPrestamo estado, LocalDateTime fecha);
+
+    /** Bloqueo por retraso (US12): algún préstamo activo ya vencido. */
+    default boolean tienePrestamosVencidos(Long usuarioId) {
+        return existsByUsuarioIdAndEstadoAndFechaVencimientoBefore(
+            usuarioId, EstadoPrestamo.ACTIVO, LocalDateTime.now());
+    }
+}

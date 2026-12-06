@@ -25,7 +25,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 /**
  * API interna de Catálogo (lado proveedor): réplica del estado con orden por versión (outbox de
  * Préstamos), resúmenes de libros y protección con X-Internal-Token. Los cuerpos JSON son los que
- * envía el monolito (CatalogoClientHttpTests y OutboxPublicadorTests).
+ * envía prestamos-service (CatalogoClientHttpTests y OutboxPublicadorTests).
  */
 @SpringBootTest
 @ActiveProfiles("test")

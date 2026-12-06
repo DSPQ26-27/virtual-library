@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1
 # Imagen de un módulo Spring Boot del backend (contexto: carpeta backend/).
 #   docker build -f backend/Dockerfile --build-arg MODULO=usuarios-service backend
-# MODULO: usuarios-service | monolito | gateway. "-am" compila también comun-seguridad.
+# MODULO: usuarios-service | catalogo-service | prestamos-service | importacion-service | gateway. "-am" compila también comun-seguridad.
 
 FROM eclipse-temurin:21-jdk AS compilacion
 ARG MODULO

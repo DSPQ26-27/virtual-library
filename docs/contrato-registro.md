@@ -59,7 +59,7 @@ La configuración del despliegue se resolverá por separado.
 
 ## Verificación
 
-Cubierto por backend/monolito/src/test/java/com/biblioteca/backend/auth/RegistrationIntegrationTests.java:
+Cubierto por backend/usuarios-service/src/test/java/com/biblioteca/usuarios/auth/RegistrationIntegrationTests.java:
 
 - [x] Registro real y persistencia del usuario
   (validRegistrationCreatesStudentWithHashedPassword).
