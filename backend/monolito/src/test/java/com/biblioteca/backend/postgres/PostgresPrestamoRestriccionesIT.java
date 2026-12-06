@@ -1,9 +1,8 @@
 package com.biblioteca.backend.postgres;
 
-import com.biblioteca.backend.catalogo.Ejemplar;
-import com.biblioteca.backend.catalogo.EjemplarRepository;
-import com.biblioteca.backend.catalogo.Libro;
-import com.biblioteca.backend.catalogo.LibroRepository;
+import com.biblioteca.backend.prestamo.EjemplarCirculacion;
+import com.biblioteca.backend.prestamo.EjemplarCirculacionRepository;
+import com.biblioteca.backend.pruebas.CirculacionDePrueba;
 import com.biblioteca.backend.prestamo.Prestamo;
 import com.biblioteca.backend.prestamo.PrestamoRepository;
 import com.biblioteca.backend.usuarios.EstadoUsuario;
@@ -30,8 +29,8 @@ class PostgresPrestamoRestriccionesIT {
     @Autowired JdbcTemplate jdbc;
     @Autowired PlatformTransactionManager manager;
     @Autowired UsuariosFalsos usuarios;
-    @Autowired LibroRepository libros;
-    @Autowired EjemplarRepository ejemplares;
+    @Autowired CirculacionDePrueba datosPrueba;
+    @Autowired EjemplarCirculacionRepository copias;
     @Autowired PrestamoRepository prestamos;
     @Autowired EntityManager entityManager;
 
@@ -44,10 +43,10 @@ class PostgresPrestamoRestriccionesIT {
         datos = new TransactionTemplate(manager).execute(status -> {
             String clave = UUID.randomUUID().toString();
             EstadoUsuario usuario = usuarios.estudiante();
-            Libro libro = libros.save(new Libro(null, "Libro de prueba", "Autor", null, null, 2020));
-            Ejemplar ejemplar = ejemplares.save(new Ejemplar(libro, clave));
-            Prestamo prestamo = prestamos.saveAndFlush(new Prestamo(ejemplar, usuario.id()));
-            return new Datos(usuario.id(), libro.getId(), ejemplar.getId(), prestamo.getId());
+            long libro = datosPrueba.libro("Libro de prueba").id();
+            long ejemplar = datosPrueba.copia(libro, clave);
+            Prestamo prestamo = prestamos.saveAndFlush(new Prestamo(copias.findById(ejemplar).orElseThrow(), usuario.id()));
+            return new Datos(usuario.id(), libro, ejemplar, prestamo.getId());
         });
     }
 
@@ -55,11 +54,7 @@ class PostgresPrestamoRestriccionesIT {
     void limpiarDatosPropios() throws Exception {
         if (datos == null) return;
         comprobarConexionAislada();
-        new TransactionTemplate(manager).executeWithoutResult(status -> {
-            jdbc.update("DELETE FROM prestamos WHERE ejemplar_id = ?", datos.ejemplar());
-            jdbc.update("DELETE FROM ejemplares WHERE id = ?", datos.ejemplar());
-            jdbc.update("DELETE FROM libros WHERE id = ?", datos.libro());
-        });
+        new TransactionTemplate(manager).executeWithoutResult(status -> datosPrueba.borrar(datos.libro()));
     }
 
     private void comprobarConexionAislada() throws Exception {
@@ -90,7 +85,7 @@ class PostgresPrestamoRestriccionesIT {
     void jpaNoPuedeInsertarOtroActivoNiDejarCambiosTrasElFallo() {
         RuntimeException error = assertThrows(RuntimeException.class,
             () -> new TransactionTemplate(manager).executeWithoutResult(status -> {
-                Ejemplar ejemplar = entityManager.getReference(Ejemplar.class, datos.ejemplar());
+                EjemplarCirculacion ejemplar = entityManager.getReference(EjemplarCirculacion.class, datos.ejemplar());
                 prestamos.saveAndFlush(new Prestamo(ejemplar, datos.usuario()));
             }));
         comprobarViolacionV10(error);

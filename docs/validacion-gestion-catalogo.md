@@ -12,7 +12,7 @@ Issue #51 (backend) y en la Issue #52 (interfaz) funciona como se espera.
 
 Los tests de la gestión del catálogo están en:
 
-- `backend/monolito/src/test/java/com/biblioteca/backend/catalogo/LibroGestionIntegrationTests.java` (19 tests)
+- `backend/catalogo-service/src/test/java/com/biblioteca/catalogo/LibroGestionIntegrationTests.java` (19 tests)
 - `frontend/tests/catalogAdmin.test.js` (19 tests)
 
 ## Criterios comprobados

@@ -1,10 +1,8 @@
 package com.biblioteca.backend.prestamo;
 
-import com.biblioteca.backend.catalogo.Ejemplar;
-import com.biblioteca.backend.catalogo.EjemplarRepository;
-import com.biblioteca.backend.catalogo.Libro;
+import com.biblioteca.backend.catalogo.CatalogoRemoto;
 import com.biblioteca.backend.catalogo.LibroNoEncontradoException;
-import com.biblioteca.backend.catalogo.LibroRepository;
+import com.biblioteca.backend.catalogo.LibroResumen;
 import com.biblioteca.backend.espera.EstadoSolicitudEspera;
 import com.biblioteca.backend.espera.SolicitudEsperaRepository;
 import com.biblioteca.backend.usuarios.EstadoUsuario;
@@ -12,7 +10,9 @@ import com.biblioteca.backend.usuarios.UsuarioNoValidoException;
 import com.biblioteca.backend.usuarios.UsuariosRemotos;
 import java.time.LocalDateTime;
 import java.util.Comparator;
+import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -22,15 +22,15 @@ import org.springframework.transaction.support.TransactionTemplate;
 /**
  * Préstamo, devolución y renovación (US07, US08, US09) con asignación FIFO de la lista de espera.
  *
- * <p>El estado de los estudiantes (activo y rol) lo da el servicio de Usuarios. Para préstamo y
- * renovación se pide antes de abrir la transacción; en la devolución, el lote de la cola FIFO se pide
- * con el bloqueo tomado (timeout corto). Si Usuarios no responde, la operación devuelve 503 y no cambia
- * nada (ServicioNoDisponibleException revierte la transacción).
- *
- * <p>Ya no se bloquea la fila del usuario ({@code SELECT ... FOR UPDATE} sobre usuarios): la tabla es del
- * servicio de Usuarios. No hace falta, porque todas las operaciones que cambian préstamos o la lista de
- * espera toman primero el bloqueo global {@code coordinacion_prestamos}, que ya ejecuta de una en una
- * las peticiones simultáneas del mismo estudiante (límite de 5 y vencidos se comprueban dentro).
+ * <p>Todo se decide en una transacción local sobre {@code ejemplares_circulacion} con el bloqueo global
+ * {@code coordinacion_prestamos} (§4 de ARQUITECTURA-MICROSERVICIOS); cada cambio de estado de una copia
+ * deja su aviso en el outbox en la misma transacción. Las únicas llamadas a otros servicios son:
+ * <ul>
+ *   <li>Usuarios (estado del estudiante): antes de abrir la transacción, o con el bloqueo tomado para el
+ *       lote de la cola FIFO. Si no responde: 503 y no cambia nada.</li>
+ *   <li>Catálogo: el título para la respuesta (si no responde, sale sin título) y, solo cuando el libro no
+ *       tiene ninguna copia en circulación, si existe (404) o no tiene ejemplares (409).</li>
+ * </ul>
  */
 @Service
 public class PrestamoService {
@@ -40,25 +40,30 @@ public class PrestamoService {
 
     private final PrestamoRepository prestamos;
     private final UsuariosRemotos usuarios;
-    private final LibroRepository libros;
-    private final EjemplarRepository ejemplares;
+    private final CatalogoRemoto catalogo;
     private final SolicitudEsperaRepository solicitudesEspera;
+    private final EjemplarCirculacionRepository circulacion;
+    private final OutboxEjemplares outbox;
     private final TransactionTemplate transaccion;
 
-    public PrestamoService(PrestamoRepository prestamos, UsuariosRemotos usuarios,
-            LibroRepository libros, EjemplarRepository ejemplares, SolicitudEsperaRepository solicitudesEspera,
-            PlatformTransactionManager transacciones) {
+    public PrestamoService(PrestamoRepository prestamos, UsuariosRemotos usuarios, CatalogoRemoto catalogo,
+            SolicitudEsperaRepository solicitudesEspera, PlatformTransactionManager transacciones,
+            EjemplarCirculacionRepository circulacion, OutboxEjemplares outbox) {
         this.prestamos = prestamos;
         this.usuarios = usuarios;
-        this.libros = libros;
-        this.ejemplares = ejemplares;
+        this.catalogo = catalogo;
         this.solicitudesEspera = solicitudesEspera;
+        this.circulacion = circulacion;
+        this.outbox = outbox;
         this.transaccion = new TransactionTemplate(transacciones);
     }
 
-    @Transactional(readOnly = true)
+    /** Lectura local en una consulta y una sola llamada a Catálogo para los títulos (degradable). */
     public MisPrestamosResponse misPrestamos(long usuarioId) {
-        var propios = prestamos.listarPropios(usuarioId);
+        List<PrestamoListadoResponse.Fila> filas = transaccion.execute(estado -> prestamos.listarPropios(usuarioId));
+        CatalogoRemoto.Titulos titulos = catalogo.titulos(filas.stream()
+            .map(PrestamoListadoResponse.Fila::libroId).distinct().toList());
+        var propios = filas.stream().map(f -> f.conTitulo(titulos.de(f.libroId()))).toList();
         var activos = propios.stream().filter(p -> p.estado() == EstadoPrestamo.ACTIVO)
             .sorted(Comparator.comparing(PrestamoListadoResponse::fechaVencimiento)
                 .thenComparing(PrestamoListadoResponse::id)).toList();
@@ -66,17 +71,27 @@ public class PrestamoService {
             .sorted(Comparator.comparing(PrestamoListadoResponse::fechaDevolucion,
                     Comparator.nullsLast(Comparator.reverseOrder()))
                 .thenComparing(PrestamoListadoResponse::id)).toList();
-        return new MisPrestamosResponse(activos, historial);
+        return new MisPrestamosResponse(activos, historial, !titulos.completos());
     }
 
     public PrestamoResponse prestar(long usuarioId, long libroId) {
         // 1. Antes de abrir la transacción: el estudiante debe existir en Usuarios (503 si no responde)
         usuarios.estado(usuarioId).orElseThrow(UsuarioNoValidoException::new);
-        return transaccion.execute(estado -> prestarEnTransaccion(usuarioId, libroId));
+        Prestamo prestamo;
+        try {
+            prestamo = transaccion.execute(estado -> prestarEnTransaccion(usuarioId, libroId));
+        } catch (LibroSinCopiasException ex) {
+            // Ninguna copia en circulación: Catálogo dice si el libro existe (409) o no (404)
+            Optional<LibroResumen> libro = catalogo.libro(libroId);
+            if (libro.isEmpty() || libro.get().retirado()) throw new LibroNoEncontradoException();
+            throw new SinEjemplaresDisponiblesException();
+        }
+        // 6. Ya confirmado: el título es solo para mostrarlo (null si Catálogo no responde)
+        return PrestamoResponse.from(prestamo, catalogo.titulos(List.of(libroId)).de(libroId));
     }
 
-    private PrestamoResponse prestarEnTransaccion(long usuarioId, long libroId) {
-        // El bloqueo global ejecuta de una en una las peticiones simultáneas del estudiante
+    private Prestamo prestarEnTransaccion(long usuarioId, long libroId) {
+        // El bloqueo global ejecuta de una en una todas las operaciones de préstamos y espera
         solicitudesEspera.bloquearOperaciones();
 
         // 2. Reglas del estudiante
@@ -87,44 +102,40 @@ public class PrestamoService {
             throw new LimitePrestamosException();
         }
 
-        // 3. Bloquear el libro: las peticiones del mismo libro van de una en una
-        Libro libro = libros.findParaPrestamo(libroId)
-            .orElseThrow(LibroNoEncontradoException::new);
+        // 3. El libro debe tener copias en circulación y no estar retirado
+        if (!circulacion.existsByLibroId(libroId)) throw new LibroSinCopiasException();
+        if (circulacion.existsByLibroIdAndLibroRetiradoTrue(libroId)) throw new LibroNoEncontradoException();
 
-        // 4. Elegir automáticamente el primer ejemplar libre
-        Ejemplar ejemplar = ejemplares.findPrestables(libro.getId()).stream().findFirst()
+        // 4. Primera copia libre según circulación (fuente de verdad de la disponibilidad)
+        EjemplarCirculacion copia = circulacion.findLibres(libroId).stream().findFirst()
             .orElseThrow(SinEjemplaresDisponiblesException::new);
 
-        // 5. Registrar el préstamo y marcar el ejemplar como prestado (misma transacción)
-        ejemplar.prestar();
-        try {
-            return PrestamoResponse.from(prestamos.saveAndFlush(new Prestamo(ejemplar, usuarioId)));
-        } catch (DataIntegrityViolationException ex) {
-            // Red de seguridad: un solo préstamo activo por ejemplar (V10)
-            throw new SinEjemplaresDisponiblesException();
-        }
+        // 5. Préstamo, copia PRESTADO y aviso en el outbox, en la misma transacción
+        Prestamo prestamo = registrarPrestamo(copia, usuarioId);
+        outbox.registrar(copia);
+        return prestamo;
     }
 
     @Transactional
     public DevolucionResponse devolver(Long usuarioId, Long prestamoId) {
         solicitudesEspera.bloquearOperaciones();
         // El préstamo debe ser del usuario del token; su estado en Usuarios no cambia la devolución.
-        var ubicacion = prestamos.localizarPropio(prestamoId, usuarioId)
-            .orElseThrow(PrestamoNoEncontradoException::new);
-        libros.findParaDevolucion(ubicacion.getLibroId()).orElseThrow(PrestamoNoEncontradoException::new);
-        Ejemplar ejemplar = ejemplares.findByIdAndLibroId(ubicacion.getEjemplarId(), ubicacion.getLibroId())
-            .orElseThrow(PrestamoNoEncontradoException::new);
         Prestamo prestamo = prestamos.findPropioParaActualizar(prestamoId, usuarioId)
             .orElseThrow(PrestamoNoEncontradoException::new);
         if (!prestamo.isActivo()) throw new PrestamoYaDevueltoException();
-        if (!prestamo.getEjemplar().getId().equals(ejemplar.getId())) {
-            throw new IllegalStateException("El ejemplar del préstamo ha cambiado.");
+        EjemplarCirculacion copia = prestamo.getEjemplar();
+        if (!EjemplarCirculacion.PRESTADO.equals(copia.getEstado())) {
+            // Préstamo activo sobre una copia libre: datos incoherentes, se revierte sin tocar nada
+            throw new IllegalStateException("El ejemplar del préstamo no figura como prestado.");
         }
+
         prestamo.devolver();
-        ejemplar.liberarTrasDevolucion();
+        copia.liberar();
         // El préstamo anterior debe estar cerrado en SQL antes de insertar el nuevo.
         prestamos.flush();
-        asignarSiguiente(ejemplar);
+        asignarSiguiente(copia);
+        // Un solo aviso con el estado final (DISPONIBLE, o PRESTADO si se asignó a la cola)
+        outbox.registrar(copia);
         return new DevolucionResponse(prestamo.getId(), prestamo.getEstado(), prestamo.getFechaDevolucion());
     }
 
@@ -137,10 +148,6 @@ public class PrestamoService {
     private RenovacionResponse renovarEnTransaccion(EstadoUsuario estudiante, Long prestamoId) {
         long usuarioId = estudiante.id();
         solicitudesEspera.bloquearOperaciones();
-        var ubicacion = prestamos.localizarPropio(prestamoId, usuarioId)
-            .orElseThrow(PrestamoNoEncontradoException::new);
-        // Mismo orden que US07/US08: serializa con los préstamos y las devoluciones del libro.
-        libros.findParaDevolucion(ubicacion.getLibroId()).orElseThrow(PrestamoNoEncontradoException::new);
         Prestamo prestamo = prestamos.findPropioParaActualizar(prestamoId, usuarioId)
             .orElseThrow(PrestamoNoEncontradoException::new);
 
@@ -156,8 +163,9 @@ public class PrestamoService {
         if (!estudiante.activo() || prestamos.tienePrestamosVencidos(usuarioId)) {
             throw new RenovacionRechazadaException("ESTUDIANTE_BLOQUEADO", "No puedes renovar mientras estés bloqueado.");
         }
-        if (solicitudesEspera.existsByLibroIdAndEstado(ubicacion.getLibroId(), EstadoSolicitudEspera.PENDIENTE)
-                && ejemplares.findPrestables(ubicacion.getLibroId()).isEmpty()) {
+        long libroId = prestamo.getEjemplar().getLibroId();
+        if (solicitudesEspera.existsByLibroIdAndEstado(libroId, EstadoSolicitudEspera.PENDIENTE)
+                && !circulacion.hayLibres(libroId)) {
             throw new RenovacionRechazadaException("LISTA_ESPERA_PENDIENTE",
                 "Hay solicitudes pendientes para este libro y no quedan ejemplares libres.");
         }
@@ -167,11 +175,12 @@ public class PrestamoService {
             prestamo.getNumeroRenovaciones(), prestamo.getFechaVencimiento());
     }
 
-    private void asignarSiguiente(Ejemplar ejemplar) {
-        if (!ejemplar.isPrestable() || ejemplar.getLibro().isRetirado()) return;
+    /** Asigna la copia recién devuelta al primer estudiante elegible de la cola (FIFO). */
+    private void asignarSiguiente(EjemplarCirculacion copia) {
+        if (!copia.isPrestable()) return;
 
         var cola = solicitudesEspera.findByLibroIdAndEstadoOrderByFechaSolicitudAscIdAsc(
-                ejemplar.getLibro().getId(), EstadoSolicitudEspera.PENDIENTE);
+                copia.getLibroId(), EstadoSolicitudEspera.PENDIENTE);
 
         if (cola.isEmpty()) return;
 
@@ -183,10 +192,19 @@ public class PrestamoService {
         for (var solicitud : cola) {
             if (!esElegible(estados.get(solicitud.getUsuarioId()))) continue;
 
-            ejemplar.prestar();
-            prestamos.saveAndFlush(new Prestamo(ejemplar, solicitud.getUsuarioId()));
+            registrarPrestamo(copia, solicitud.getUsuarioId());
             solicitud.asignar();
             return;
+        }
+    }
+
+    /** Préstamo de 30 días sobre una copia prestable; el índice V10 es la red de seguridad. */
+    private Prestamo registrarPrestamo(EjemplarCirculacion copia, long usuarioId) {
+        copia.prestar();
+        try {
+            return prestamos.saveAndFlush(new Prestamo(copia, usuarioId));
+        } catch (DataIntegrityViolationException ex) {
+            throw new SinEjemplaresDisponiblesException();
         }
     }
 
@@ -196,5 +214,10 @@ public class PrestamoService {
                 && !prestamos.tienePrestamosVencidos(estudiante.id())
                 && prestamos.countByUsuarioIdAndEstado(estudiante.id(), EstadoPrestamo.ACTIVO)
                     < MAX_PRESTAMOS_ACTIVOS;
+    }
+
+    /** El libro no tiene ninguna copia en circulación (revierte la transacción; se aclara con Catálogo). */
+    static class LibroSinCopiasException extends RuntimeException {
+        LibroSinCopiasException() { super(null, null, false, false); }
     }
 }

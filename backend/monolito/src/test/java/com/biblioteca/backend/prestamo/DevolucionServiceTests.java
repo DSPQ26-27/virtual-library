@@ -1,6 +1,6 @@
 package com.biblioteca.backend.prestamo;
 
-import com.biblioteca.backend.catalogo.*;
+import com.biblioteca.backend.pruebas.CirculacionDePrueba;
 import com.biblioteca.backend.usuarios.EstadoUsuario;
 import com.biblioteca.backend.usuarios.UsuariosFalsos;
 import java.time.LocalDateTime;
@@ -21,8 +21,8 @@ class DevolucionServiceTests {
     @Autowired PrestamoService servicio;
     @Autowired PrestamoRepository prestamos;
     @Autowired UsuariosFalsos usuarios;
-    @Autowired LibroRepository libros;
-    @Autowired EjemplarRepository ejemplares;
+    @Autowired CirculacionDePrueba datos;
+    @Autowired EjemplarCirculacionRepository copias;
     @Autowired PlatformTransactionManager manager;
     @Autowired JdbcTemplate jdbc;
 
@@ -33,12 +33,12 @@ class DevolucionServiceTests {
             String clave = UUID.randomUUID().toString();
             EstadoUsuario u = usuario(clave + "@example.com");
             EstadoUsuario otro = usuario("otro-" + clave + "@example.com");
-            Libro libro = libros.save(new Libro(null, "Prueba", "Autor", null, "Prueba", 2020));
-            Ejemplar ejemplar = new Ejemplar(libro, clave);
-            if (!inconsistente) ejemplar.prestar();
-            ejemplares.save(ejemplar);
-            Prestamo prestamo = prestamos.save(new Prestamo(ejemplar, u.id()));
-            return new Datos(u.id(), otro.id(), libro.getId(), ejemplar.getId(), prestamo.getId());
+            long libro = datos.libro("Prueba").id();
+            long ejemplar = datos.copia(libro, clave);
+            // Inconsistente: préstamo activo con la copia DISPONIBLE en circulación
+            if (!inconsistente) datos.marcarPrestada(ejemplar);
+            Prestamo prestamo = prestamos.save(new Prestamo(copias.findById(ejemplar).orElseThrow(), u.id()));
+            return new Datos(u.id(), otro.id(), libro, ejemplar, prestamo.getId());
         });
     }
 
@@ -48,8 +48,7 @@ class DevolucionServiceTests {
 
     void limpiar(Datos d) {
         new TransactionTemplate(manager).executeWithoutResult(s -> {
-            jdbc.update("DELETE FROM prestamos WHERE ejemplar_id = ?", d.ejemplar()); ejemplares.deleteById(d.ejemplar());
-            libros.deleteById(d.libro());
+            datos.borrar(d.libro());
         });
     }
 
@@ -63,7 +62,7 @@ class DevolucionServiceTests {
             assertTrue(respuesta.fechaDevolucion().isAfter(antes));
             assertTrue(respuesta.fechaDevolucion().isBefore(LocalDateTime.now().plusSeconds(1)));
             assertEquals(EstadoPrestamo.DEVUELTO, prestamos.findById(d.prestamo()).orElseThrow().getEstado());
-            assertEquals(EstadoEjemplar.DISPONIBLE, ejemplares.findById(d.ejemplar()).orElseThrow().getEstado());
+            assertEquals("DISPONIBLE", datos.estado(d.ejemplar()));
             LocalDateTime fechaGuardada = prestamos.findById(d.prestamo()).orElseThrow().getFechaDevolucion();
             assertThrows(PrestamoYaDevueltoException.class, () -> servicio.devolver(d.usuario(), d.prestamo()));
             assertEquals(fechaGuardada, prestamos.findById(d.prestamo()).orElseThrow().getFechaDevolucion());
@@ -77,7 +76,7 @@ class DevolucionServiceTests {
             assertThrows(PrestamoNoEncontradoException.class, () -> servicio.devolver(d.otro(), d.prestamo()));
             assertThrows(PrestamoNoEncontradoException.class, () -> servicio.devolver(d.usuario(), -1L));
             assertEquals(EstadoPrestamo.ACTIVO, prestamos.findById(d.prestamo()).orElseThrow().getEstado());
-            assertEquals(EstadoEjemplar.PRESTADO, ejemplares.findById(d.ejemplar()).orElseThrow().getEstado());
+            assertEquals("PRESTADO", datos.estado(d.ejemplar()));
         } finally { limpiar(d); }
     }
 
@@ -89,7 +88,7 @@ class DevolucionServiceTests {
             Prestamo p = prestamos.findById(d.prestamo()).orElseThrow();
             assertEquals(EstadoPrestamo.ACTIVO, p.getEstado());
             assertNull(p.getFechaDevolucion());
-            assertEquals(EstadoEjemplar.DISPONIBLE, ejemplares.findById(d.ejemplar()).orElseThrow().getEstado());
+            assertEquals("DISPONIBLE", datos.estado(d.ejemplar()));
         } finally { limpiar(d); }
     }
 
@@ -107,7 +106,7 @@ class DevolucionServiceTests {
             var a = pool.submit(devolver); var b = pool.submit(devolver); inicio.countDown();
             assertEquals(java.util.Set.of("ok", "devuelto"), java.util.Set.of(a.get(15, TimeUnit.SECONDS), b.get(15, TimeUnit.SECONDS)));
             assertEquals(EstadoPrestamo.DEVUELTO, prestamos.findById(d.prestamo()).orElseThrow().getEstado());
-            assertEquals(EstadoEjemplar.DISPONIBLE, ejemplares.findById(d.ejemplar()).orElseThrow().getEstado());
+            assertEquals("DISPONIBLE", datos.estado(d.ejemplar()));
         } finally { pool.shutdownNow(); pool.awaitTermination(15, TimeUnit.SECONDS); limpiar(d); }
     }
 
@@ -126,8 +125,7 @@ class DevolucionServiceTests {
             inicio.countDown();
             assertEquals(EstadoPrestamo.DEVUELTO, devolucion.get(15, TimeUnit.SECONDS).estado());
             boolean prestado = solicitud.get(15, TimeUnit.SECONDS);
-            assertEquals(prestado ? EstadoEjemplar.PRESTADO : EstadoEjemplar.DISPONIBLE,
-                ejemplares.findById(d.ejemplar()).orElseThrow().getEstado());
+            assertEquals(prestado ? "PRESTADO" : "DISPONIBLE", datos.estado(d.ejemplar()));
             assertEquals(prestado ? 1 : 0, jdbc.queryForObject(
                 "SELECT COUNT(*) FROM prestamos WHERE ejemplar_id = ? AND estado = 'ACTIVO'", Integer.class, d.ejemplar()));
             assertEquals(EstadoPrestamo.DEVUELTO, prestamos.findById(d.prestamo()).orElseThrow().getEstado());

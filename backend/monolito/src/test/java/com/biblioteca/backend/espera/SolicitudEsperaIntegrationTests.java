@@ -1,6 +1,8 @@
 package com.biblioteca.backend.espera;
 
-import com.biblioteca.backend.catalogo.*;
+import com.biblioteca.backend.catalogo.CatalogoFalso;
+import com.biblioteca.backend.pruebas.CirculacionDePrueba;
+import com.biblioteca.backend.pruebas.CirculacionDePrueba.LibroPrueba;
 import com.biblioteca.backend.usuarios.EstadoUsuario;
 import com.biblioteca.backend.usuarios.UsuariosFalsos;
 import java.util.UUID;
@@ -27,8 +29,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class SolicitudEsperaIntegrationTests {
     @Autowired MockMvc mvc;
     @Autowired UsuariosFalsos usuarios;
-    @Autowired LibroRepository libros;
-    @Autowired EjemplarRepository ejemplares;
+    @Autowired CirculacionDePrueba datos;
+    @Autowired CatalogoFalso catalogo;
     @Autowired SolicitudEsperaRepository solicitudes;
     @Autowired SolicitudEsperaService servicio;
     @Autowired JdbcTemplate jdbc;
@@ -37,7 +39,7 @@ class SolicitudEsperaIntegrationTests {
     void soloPermiteCancelarSolicitudesPropiasConCsrfYConservaHistorial() throws Exception {
         EstadoUsuario usuario = estudiante();
         EstadoUsuario otro = estudiante();
-        Libro libro = libro();
+        LibroPrueba libro = libro();
         var solicitud = servicio.apuntarse(usuario.id(), libro.getId());
         String ruta = "/api/espera/" + solicitud.id() + "/cancelacion";
         mvc.perform(post(ruta).cookie(usuarios.sesion(otro)).with(csrf()))
@@ -58,7 +60,7 @@ class SolicitudEsperaIntegrationTests {
     @Test
     void noPermiteCancelarUnaSolicitudAsignada() throws Exception {
         EstadoUsuario usuario = estudiante();
-        var solicitud = solicitudes.saveAndFlush(new SolicitudEspera(libro(), usuario.id()));
+        var solicitud = solicitudes.saveAndFlush(new SolicitudEspera(libro().getId(), usuario.id()));
         solicitud.asignar();
         solicitudes.flush();
         mvc.perform(post("/api/espera/" + solicitud.getId() + "/cancelacion")
@@ -69,8 +71,9 @@ class SolicitudEsperaIntegrationTests {
         return usuarios.estudiante();
     }
 
-    private Libro libro() {
-        return libros.saveAndFlush(new Libro(null, "Libro de prueba", "Autor", null, "Pruebas", 2020));
+    /** Libro en el Catálogo simulado, sin copias en circulación. */
+    private LibroPrueba libro() {
+        return datos.libro("Libro de prueba");
     }
 
     private ResultActions apuntarse(EstadoUsuario usuario, String contenido) throws Exception {
@@ -81,7 +84,7 @@ class SolicitudEsperaIntegrationTests {
     @Test
     void registraSolicitudYRechazaDuplicados() throws Exception {
         EstadoUsuario usuario = estudiante();
-        Libro libro = libro();
+        LibroPrueba libro = libro();
         String contenido = "{\"libroId\":" + libro.getId() + "}";
         apuntarse(usuario, contenido).andExpect(status().isCreated())
                 .andExpect(jsonPath("$.libroId").value(libro.getId()))
@@ -95,12 +98,12 @@ class SolicitudEsperaIntegrationTests {
     @Test
     void rechazaLibroDisponibleRetiradoEInexistente() throws Exception {
         EstadoUsuario usuario = estudiante();
-        Libro libro = libro();
-        ejemplares.saveAndFlush(new Ejemplar(libro, UUID.randomUUID().toString()));
+        LibroPrueba libro = libro();
+        datos.copia(libro.getId(), UUID.randomUUID().toString());
         apuntarse(usuario, "{\"libroId\":" + libro.getId() + "}")
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.codigo").value("EJEMPLARES_DISPONIBLES"));
-        jdbc.update("UPDATE libros SET retirado = true WHERE id = ?", libro.getId());
+        datos.retirarLibro(libro.getId());
         apuntarse(usuario, "{\"libroId\":" + libro.getId() + "}").andExpect(status().isNotFound());
         apuntarse(usuario, "{\"libroId\":9223372036854775807}").andExpect(status().isNotFound());
     }
@@ -126,9 +129,9 @@ class SolicitudEsperaIntegrationTests {
     void consultaSoloSolicitudesPropiasYOrdenaLaColaPorFechaEId() throws Exception {
         EstadoUsuario primero = estudiante();
         EstadoUsuario segundo = estudiante();
-        Libro libro = libro();
-        SolicitudEspera a = solicitudes.saveAndFlush(new SolicitudEspera(libro, primero.id()));
-        SolicitudEspera b = solicitudes.saveAndFlush(new SolicitudEspera(libro, segundo.id()));
+        LibroPrueba libro = libro();
+        SolicitudEspera a = solicitudes.saveAndFlush(new SolicitudEspera(libro.getId(), primero.id()));
+        SolicitudEspera b = solicitudes.saveAndFlush(new SolicitudEspera(libro.getId(), segundo.id()));
         jdbc.update("UPDATE solicitudes_espera SET fecha_solicitud = '2026-01-01 12:00:00' WHERE libro_id = ?",
                 libro.getId());
         var cola = solicitudes.findByLibroIdAndEstadoOrderByFechaSolicitudAscIdAsc(
@@ -138,6 +141,30 @@ class SolicitudEsperaIntegrationTests {
         mvc.perform(get("/api/espera/mias").cookie(usuarios.sesion(primero)))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(1))
                 .andExpect(jsonPath("$[0].id").value(a.getId()));
+    }
+
+    @Test
+    void conCatalogoCaidoNoSePuedeApuntarYLaConsultaSaleSinTitulo() throws Exception {
+        EstadoUsuario usuario = estudiante();
+        LibroPrueba libro = libro();
+        var solicitud = servicio.apuntarse(usuario.id(), libro.getId());
+        mvc.perform(get("/api/espera/mias").cookie(usuarios.sesion(usuario)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$[0].titulo").value("Libro de prueba"));
+        catalogo.caido(true);
+        try {
+            apuntarse(usuario, "{\"libroId\":" + libro().getId() + "}")
+                    .andExpect(status().isServiceUnavailable())
+                    .andExpect(jsonPath("$.codigo").value("SERVICIO_NO_DISPONIBLE"));
+            mvc.perform(get("/api/espera/mias").cookie(usuarios.sesion(usuario)))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$[0].id").value(solicitud.id()))
+                    .andExpect(jsonPath("$[0].titulo").doesNotExist());
+            // Cancelar no depende de Catálogo
+            mvc.perform(post("/api/espera/" + solicitud.id() + "/cancelacion")
+                    .cookie(usuarios.sesion(usuario)).with(csrf()))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.estado").value("CANCELADA"));
+        } finally {
+            catalogo.caido(false);
+        }
     }
 
     @Test
@@ -153,7 +180,7 @@ class SolicitudEsperaIntegrationTests {
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     void dosPeticionesSimultaneasSoloCreanUnaSolicitud() throws Exception {
         EstadoUsuario usuario = estudiante();
-        Libro libro = libro();
+        LibroPrueba libro = libro();
         ExecutorService ejecutor = Executors.newFixedThreadPool(2);
         CountDownLatch inicio = new CountDownLatch(1);
         Callable<Boolean> peticion = () -> {
@@ -178,7 +205,6 @@ class SolicitudEsperaIntegrationTests {
             ejecutor.shutdownNow();
             ejecutor.awaitTermination(15, TimeUnit.SECONDS);
             jdbc.update("DELETE FROM solicitudes_espera WHERE libro_id = ?", libro.getId());
-            libros.deleteById(libro.getId());
             usuarios.borrar(usuario.id());
         }
     }

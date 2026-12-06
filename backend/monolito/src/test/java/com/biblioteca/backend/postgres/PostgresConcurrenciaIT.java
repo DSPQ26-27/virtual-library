@@ -35,6 +35,7 @@ class PostgresConcurrenciaIT {
     @Autowired PrestamoRepository prestamos;
     @Autowired SolicitudEsperaService espera;
     @Autowired com.biblioteca.backend.usuarios.UsuariosFalsos usuarios;
+    @Autowired com.biblioteca.backend.pruebas.CirculacionDePrueba datosPrueba;
 
     private record Datos(long primero, long segundo, long libro, long ejemplar) {}
     private record Resultado(int conexion, String valor) {}
@@ -48,10 +49,8 @@ class PostgresConcurrenciaIT {
             String clave = UUID.randomUUID().toString();
             long primero = crearUsuario(clave + "a@example.com");
             long segundo = crearUsuario(clave + "b@example.com");
-            long libro = jdbc.queryForObject("INSERT INTO libros(titulo, autor) VALUES (?, ?) RETURNING id",
-                Long.class, "Concurrencia", "Autor");
-            long ejemplar = jdbc.queryForObject("INSERT INTO ejemplares(libro_id, codigo) VALUES (?, ?) RETURNING id",
-                Long.class, libro, clave);
+            long libro = datosPrueba.libro("Concurrencia").id();
+            long ejemplar = datosPrueba.copia(libro, clave);
             return new Datos(primero, segundo, libro, ejemplar);
         });
     }
@@ -65,12 +64,7 @@ class PostgresConcurrenciaIT {
     void limpiar() throws Exception {
         if (datos == null) return;
         comprobarConexion();
-        new TransactionTemplate(manager).executeWithoutResult(status -> {
-            jdbc.update("DELETE FROM solicitudes_espera WHERE libro_id = ?", datos.libro());
-            jdbc.update("DELETE FROM prestamos WHERE ejemplar_id IN (SELECT id FROM ejemplares WHERE libro_id = ?)", datos.libro());
-            jdbc.update("DELETE FROM ejemplares WHERE libro_id = ?", datos.libro());
-            jdbc.update("DELETE FROM libros WHERE id = ?", datos.libro());
-        });
+        new TransactionTemplate(manager).executeWithoutResult(status -> datosPrueba.borrar(datos.libro()));
     }
 
     private void comprobarConexion() throws Exception {
@@ -222,6 +216,19 @@ class PostgresConcurrenciaIT {
     private static class FalloForzado extends RuntimeException {}
 
     @Test
+    void elPrestamoYElOutboxSeReviertenJuntos() {
+        assertThrows(FalloForzado.class, () -> new TransactionTemplate(manager).executeWithoutResult(status -> {
+            servicio.prestar(datos.primero(), datos.libro());
+            prestamos.flush();
+            assertEquals(1, jdbc.queryForObject("SELECT count(*) FROM outbox_ejemplares WHERE ejemplar_id = ? AND estado = 'PRESTADO'", Integer.class, datos.ejemplar()));
+            throw new FalloForzado();
+        }));
+        assertEquals(0, totalPrestamos());
+        assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM outbox_ejemplares WHERE ejemplar_id = ?", Integer.class, datos.ejemplar()));
+        assertEquals("DISPONIBLE", jdbc.queryForObject("SELECT estado FROM ejemplares_circulacion WHERE ejemplar_id = ?", String.class, datos.ejemplar()));
+    }
+
+    @Test
     void dosRenovacionesSimultaneasRespetanLimiteYVencimiento() throws Exception {
         long prestamo = servicio.prestar(datos.primero(), datos.libro()).id();
         LocalDateTime vencimiento = vencimiento(prestamo);
@@ -367,7 +374,9 @@ class PostgresConcurrenciaIT {
         usuariosAdicionales.add(id);
         return id;
     }
-    private long ejemplarAdicional() { return jdbc.queryForObject("INSERT INTO ejemplares(libro_id, codigo) VALUES (?, ?) RETURNING id", Long.class, datos.libro(), UUID.randomUUID().toString()); }
+    private long ejemplarAdicional() {
+        return datosPrueba.copia(datos.libro(), UUID.randomUUID().toString());
+    }
     private long solicitud(long usuario) { return jdbc.queryForObject("INSERT INTO solicitudes_espera(libro_id, usuario_id) VALUES (?, ?) RETURNING id", Long.class, datos.libro(), usuario); }
 
     private String prestar(long usuario) {
@@ -431,7 +440,7 @@ class PostgresConcurrenciaIT {
         return jdbc.queryForObject("SELECT count(*) FROM prestamos WHERE ejemplar_id = ?", Integer.class, datos.ejemplar());
     }
     private String estadoEjemplar() {
-        return jdbc.queryForObject("SELECT estado FROM ejemplares WHERE id = ?", String.class, datos.ejemplar());
+        return datosPrueba.estado(datos.ejemplar());
     }
     private String estadoSolicitud(long id) {
         return jdbc.queryForObject("SELECT estado FROM solicitudes_espera WHERE id = ?", String.class, id);

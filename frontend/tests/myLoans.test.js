@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { getMyLoans, LoanError } from "../src/services/loans.js";
+import { getMyLoans, LoanError, TITULO_NO_DISPONIBLE } from "../src/services/loans.js";
 
 const activo = { id: 1, libroId: 2, titulo: "Libro", fechaPrestamo: "2026-11-01T10:00:00", fechaVencimiento: "2026-12-01T10:00:00", fechaDevolucion: null, estado: "ACTIVO", numeroRenovaciones: 0 };
 const devuelto = { ...activo, id: 3, fechaDevolucion: "2026-11-20T10:00:00", estado: "DEVUELTO" };
@@ -61,4 +61,22 @@ test("propaga la cancelación del llamador", async (t) => {
   const request = getMyLoans({ signal: controller.signal });
   controller.abort();
   await assert.rejects(request, (error) => error.name === "AbortError");
+});
+
+test("si Catálogo no responde, el título null se muestra como no disponible", async (t) => {
+  t.mock.method(globalThis, "fetch", async () => Response.json({
+    activos: [{ ...activo, titulo: null }], historial: [{ ...devuelto, titulo: null }],
+  }));
+  const data = await getMyLoans();
+  assert.equal(data.activos[0].titulo, TITULO_NO_DISPONIBLE);
+  assert.equal(data.historial[0].titulo, TITULO_NO_DISPONIBLE);
+  assert.equal(data.activos[0].id, activo.id);
+});
+
+test("un título vacío o de otro tipo sigue siendo inválido", async (t) => {
+  let titulo;
+  t.mock.method(globalThis, "fetch", async () => Response.json({ activos: [{ ...activo, titulo }], historial: [] }));
+  for (titulo of ["", "  ", 7, undefined]) {
+    await assert.rejects(getMyLoans(), /formato esperado/);
+  }
 });

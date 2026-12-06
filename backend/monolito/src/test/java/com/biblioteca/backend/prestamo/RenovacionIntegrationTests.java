@@ -1,8 +1,8 @@
 package com.biblioteca.backend.prestamo;
 
-import com.biblioteca.backend.catalogo.*;
 import com.biblioteca.backend.espera.SolicitudEspera;
 import com.biblioteca.backend.espera.SolicitudEsperaRepository;
+import com.biblioteca.backend.pruebas.CirculacionDePrueba;
 import com.biblioteca.backend.usuarios.EstadoUsuario;
 import com.biblioteca.backend.usuarios.UsuariosFalsos;
 import jakarta.persistence.EntityManager;
@@ -40,8 +40,8 @@ class RenovacionIntegrationTests {
     @Autowired PrestamoService servicio;
     @Autowired PrestamoRepository prestamos;
     @Autowired UsuariosFalsos usuarios;
-    @Autowired LibroRepository libros;
-    @Autowired EjemplarRepository ejemplares;
+    @Autowired CirculacionDePrueba datos;
+    @Autowired EjemplarCirculacionRepository copias;
     @Autowired SolicitudEsperaRepository espera;
     @Autowired JdbcTemplate jdbc;
     @Autowired EntityManager entityManager;
@@ -56,13 +56,17 @@ class RenovacionIntegrationTests {
     private Datos crear() {
         EstadoUsuario estudiante = estudiante();
         EstadoUsuario otro = estudiante();
-        Libro libro = libros.saveAndFlush(new Libro(null, "Renovación", "Autor", null, "Pruebas", 2020));
-        Ejemplar ejemplar = new Ejemplar(libro, UUID.randomUUID().toString());
-        ejemplar.prestar();
-        ejemplares.saveAndFlush(ejemplar);
-        Prestamo prestamo = prestamos.saveAndFlush(new Prestamo(ejemplar, estudiante.id()));
+        long libro = datos.libro("Renovación").id();
+        long ejemplar = datos.copia(libro, UUID.randomUUID().toString());
+        Prestamo prestamo = prestamos.saveAndFlush(new Prestamo(prestada(ejemplar), estudiante.id()));
         entityManager.clear();
-        return new Datos(estudiante, otro, libro.getId(), ejemplar.getId(), prestamo.getId());
+        return new Datos(estudiante, otro, libro, ejemplar, prestamo.getId());
+    }
+
+    /** Marca la copia como PRESTADO en circulación y la devuelve para asociarle un préstamo. */
+    private EjemplarCirculacion prestada(long ejemplar) {
+        datos.marcarPrestada(ejemplar);
+        return copias.findById(ejemplar).orElseThrow();
     }
 
     private ResultActions renovar(EstadoUsuario usuario, Long prestamoId) throws Exception {
@@ -77,8 +81,7 @@ class RenovacionIntegrationTests {
     }
 
     private void solicitud(Datos d, String estado) {
-        SolicitudEspera solicitud = espera.saveAndFlush(new SolicitudEspera(
-            libros.findById(d.libro()).orElseThrow(), d.otro().id()));
+        SolicitudEspera solicitud = espera.saveAndFlush(new SolicitudEspera(d.libro(), d.otro().id()));
         jdbc.update("UPDATE solicitudes_espera SET estado = ? WHERE id = ?", estado, solicitud.getId());
         entityManager.clear();
     }
@@ -105,7 +108,7 @@ class RenovacionIntegrationTests {
             .andExpect(jsonPath("$.codigo").value("LIMITE_RENOVACIONES"));
         assertEquals(2, releer(d).getNumeroRenovaciones());
         assertEquals(vencimiento.plusDays(60), releer(d).getFechaVencimiento());
-        assertEquals(EstadoEjemplar.PRESTADO, ejemplares.findById(d.ejemplar()).orElseThrow().getEstado());
+        assertEquals("PRESTADO", datos.estado(d.ejemplar()));
         mvc.perform(get("/api/prestamos/mios").cookie(usuarios.sesion(d.estudiante())))
             .andExpect(status().isOk()).andExpect(jsonPath("$.activos[0].fechaVencimiento").isNotEmpty());
     }
@@ -135,11 +138,9 @@ class RenovacionIntegrationTests {
         assertEquals(vencimiento, releer(d).getFechaVencimiento());
         if (estado.equals("CANCELADO")) {
             assertFalse(prestamos.tienePrestamoActivo(d.ejemplar()));
-            assertTrue(prestamos.findEjemplarIdsConPrestamoActivo(List.of(d.ejemplar())).isEmpty());
-            jdbc.update("UPDATE ejemplares SET estado = 'DISPONIBLE' WHERE id = ?", d.ejemplar());
+            jdbc.update("UPDATE ejemplares_circulacion SET estado = 'DISPONIBLE' WHERE ejemplar_id = ?", d.ejemplar());
             entityManager.clear();
-            assertEquals(1, ejemplares.findPrestables(d.libro()).size());
-            assertTrue(ejemplares.findLibrosConEjemplarPrestable(List.of(d.libro())).contains(d.libro()));
+            assertEquals(1, copias.findLibres(d.libro()).size());
             assertEquals(EstadoPrestamo.CANCELADO, servicio.misPrestamos(d.estudiante().id()).historial().getFirst().estado());
         }
     }
@@ -165,9 +166,8 @@ class RenovacionIntegrationTests {
         if (bloqueo.equals("INACTIVO")) {
             usuarios.desactivar(d.estudiante().id());
         } else {
-            Ejemplar otro = ejemplares.saveAndFlush(new Ejemplar(libros.findById(d.libro()).orElseThrow(), UUID.randomUUID().toString()));
-            otro.prestar();
-            Prestamo vencido = prestamos.saveAndFlush(new Prestamo(otro, d.estudiante().id()));
+            long otro = datos.copia(d.libro(), UUID.randomUUID().toString());
+            Prestamo vencido = prestamos.saveAndFlush(new Prestamo(prestada(otro), d.estudiante().id()));
             LocalDateTime inicio = LocalDateTime.now().minusDays(60);
             jdbc.update("UPDATE prestamos SET fecha_prestamo = ?, fecha_vencimiento = ? WHERE id = ?",
                 inicio, inicio.plusDays(30), vencido.getId());
@@ -195,11 +195,12 @@ class RenovacionIntegrationTests {
     void losEjemplaresNoPrestablesNoDesbloqueanLaRenovacion(String tipo) throws Exception {
         Datos d = crear();
         solicitud(d, "PENDIENTE");
-        Ejemplar otro = new Ejemplar(libros.findById(d.libro()).orElseThrow(), UUID.randomUUID().toString());
-        if (tipo.equals("RETIRADO")) otro.retirar();
-        if (tipo.equals("PRESTADO")) otro.prestar();
-        ejemplares.saveAndFlush(otro);
-        if (tipo.equals("CON_PRESTAMO_ACTIVO")) prestamos.saveAndFlush(new Prestamo(otro, d.otro().id()));
+        long otro = datos.copia(d.libro(), UUID.randomUUID().toString());
+        if (tipo.equals("RETIRADO")) datos.retirarCopia(otro);
+        if (tipo.equals("PRESTADO")) datos.marcarPrestada(otro);
+        if (tipo.equals("CON_PRESTAMO_ACTIVO")) {
+            prestamos.saveAndFlush(new Prestamo(copias.findById(otro).orElseThrow(), d.otro().id()));
+        }
         entityManager.clear();
         renovar(d.estudiante(), d.prestamo()).andExpect(status().isConflict())
             .andExpect(jsonPath("$.codigo").value("LISTA_ESPERA_PENDIENTE"));
@@ -210,7 +211,7 @@ class RenovacionIntegrationTests {
     void permiteRenovarConPendientesSiQuedaUnEjemplarLibre() throws Exception {
         Datos d = crear();
         solicitud(d, "PENDIENTE");
-        ejemplares.saveAndFlush(new Ejemplar(libros.findById(d.libro()).orElseThrow(), UUID.randomUUID().toString()));
+        datos.copia(d.libro(), UUID.randomUUID().toString());
         renovar(d.estudiante(), d.prestamo()).andExpect(status().isOk())
             .andExpect(jsonPath("$.numeroRenovaciones").value(1));
     }
@@ -220,8 +221,7 @@ class RenovacionIntegrationTests {
     void otrasSolicitudesNoImpidenRenovar(String tipo) throws Exception {
         Datos d = crear();
         if (tipo.equals("OTRO_LIBRO")) {
-            Libro otro = libros.saveAndFlush(new Libro(null, "Otro", "Autor", null, "Pruebas", 2020));
-            espera.saveAndFlush(new SolicitudEspera(otro, d.otro().id()));
+            espera.saveAndFlush(new SolicitudEspera(datos.libro("Otro").id(), d.otro().id()));
         } else {
             solicitud(d, tipo);
         }
@@ -265,10 +265,7 @@ class RenovacionIntegrationTests {
     }
 
     private void limpiar(Datos d) {
-        jdbc.update("DELETE FROM solicitudes_espera WHERE libro_id = ?", d.libro());
-        jdbc.update("DELETE FROM prestamos WHERE ejemplar_id = ?", d.ejemplar());
-        jdbc.update("DELETE FROM ejemplares WHERE libro_id = ?", d.libro());
-        jdbc.update("DELETE FROM libros WHERE id = ?", d.libro());
+        datos.borrar(d.libro());
     }
 
     @Test
@@ -325,7 +322,7 @@ class RenovacionIntegrationTests {
             assertEquals(EstadoPrestamo.DEVUELTO, guardado.getEstado());
             assertEquals(numero, guardado.getNumeroRenovaciones());
             assertEquals(vencimiento.plusDays(30L * numero), guardado.getFechaVencimiento());
-            assertEquals(EstadoEjemplar.DISPONIBLE, ejemplares.findById(d.ejemplar()).orElseThrow().getEstado());
+            assertEquals("DISPONIBLE", datos.estado(d.ejemplar()));
         } finally {
             pool.shutdownNow();
             pool.awaitTermination(20, TimeUnit.SECONDS);

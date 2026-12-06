@@ -105,8 +105,13 @@ test('devolución asigna FIFO y permite cancelar otra espera', async ({ browser 
     for (const page of [a, b, c]) { const correo = email(); await registrar(page, correo); await login(page, correo); }
     await prestar(a, 'E2E FIFO');
     for (const page of [b, c]) {
-      const card = await buscar(page, 'E2E FIFO');
-      await expect(card).toContainText('Sin ejemplares disponibles');
+      // La disponibilidad del catálogo es una réplica que el outbox del monolito actualiza en ~2 s
+      // (consistencia eventual, #102): se repite la búsqueda hasta ver el préstamo reflejado.
+      let card;
+      await expect(async () => {
+        card = await buscar(page, 'E2E FIFO');
+        await expect(card).toContainText('Sin ejemplares disponibles', { timeout: 1_000 });
+      }).toPass({ timeout: 15_000 });
       await expect(card.getByRole('button', { name: /Pedir préstamo/ })).toHaveCount(0);
       await card.getByRole('button', { name: 'Apuntarme a la lista de espera de «E2E FIFO»' }).click();
       await expect(card.getByText(/Te has apuntado/)).toBeVisible();

@@ -1,7 +1,7 @@
 package com.biblioteca.backend.espera;
 
-import com.biblioteca.backend.catalogo.*;
 import com.biblioteca.backend.prestamo.*;
+import com.biblioteca.backend.pruebas.CirculacionDePrueba;
 import com.biblioteca.backend.usuarios.EstadoUsuario;
 import com.biblioteca.backend.usuarios.UsuariosFalsos;
 import java.util.UUID;
@@ -23,8 +23,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class ConsultasEstudianteTests {
     @Autowired MockMvc mvc;
     @Autowired UsuariosFalsos usuarios;
-    @Autowired LibroRepository libros;
-    @Autowired EjemplarRepository ejemplares;
+    @Autowired CirculacionDePrueba datos;
+    @Autowired EjemplarCirculacionRepository copias;
     @Autowired PrestamoRepository prestamos;
     @Autowired SolicitudEsperaRepository solicitudes;
 
@@ -36,12 +36,11 @@ class ConsultasEstudianteTests {
     void ambasConsultasUsanLaSesionAunqueSeEnvieElIdDeOtroUsuario() throws Exception {
         EstadoUsuario propio = estudiante();
         EstadoUsuario otro = estudiante();
-        Libro libro = libros.saveAndFlush(new Libro(null, "Prueba consultas", "Autor", null, "Pruebas", 2020));
+        long libro = datos.libro("Prueba consultas").id();
         for (EstadoUsuario usuario : new EstadoUsuario[]{propio, otro}) {
-            Ejemplar ejemplar = new Ejemplar(libro, UUID.randomUUID().toString());
-            ejemplar.prestar();
-            ejemplares.saveAndFlush(ejemplar);
-            prestamos.saveAndFlush(new Prestamo(ejemplar, usuario.id()));
+            long ejemplar = datos.copia(libro, UUID.randomUUID().toString());
+            datos.marcarPrestada(ejemplar);
+            prestamos.saveAndFlush(new Prestamo(copias.findById(ejemplar).orElseThrow(), usuario.id()));
             solicitudes.saveAndFlush(new SolicitudEspera(libro, usuario.id()));
         }
         Long prestamoPropio = prestamos.listarPropios(propio.id()).get(0).id();

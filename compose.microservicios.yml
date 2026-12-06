@@ -1,5 +1,6 @@
-# Arquitectura de microservicios (issues #100 y #101): PostgreSQL con una única base "biblioteca"
-# y un esquema + rol por servicio, servicio de Usuarios, monolito (catálogo + préstamos) y gateway.
+# Arquitectura de microservicios (issues #100-#104): PostgreSQL con una única base "biblioteca" y un
+# esquema + rol por servicio, Usuarios (8081), Catálogo (8082), monolito de préstamos (8083),
+# Importación (8084) y gateway (8080, el único puerto publicado junto a PostgreSQL).
 #
 #   docker compose -f compose.microservicios.yml up --build
 #
@@ -8,6 +9,10 @@
 # usuario biblioteca_user que usan el monolito en local, las pruebas de rendimiento y los
 # scripts de importación). Usa otro volumen y otro contenedor, pero el mismo puerto 5432: no
 # levantes los dos a la vez (o cambia POSTGRES_PUERTO).
+#
+# Catálogo de 100.000 libros: IMPORTACION_AUTO=true lo importa al arrancar si Catálogo tiene menos
+# libros de los esperados (una sola vez), o bien un bibliotecario lanza POST /api/importaciones.
+# Datos de una instalación anterior: scripts/migrar-usuarios.ps1 y scripts/migrar-catalogo.ps1.
 
 name: biblioteca-microservicios
 
@@ -21,9 +26,9 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_ADMIN_PASSWORD:?Define POSTGRES_ADMIN_PASSWORD}
       USUARIOS_DB_PASSWORD: ${USUARIOS_DB_PASSWORD:?Define USUARIOS_DB_PASSWORD}
       MONOLITO_DB_PASSWORD: ${MONOLITO_DB_PASSWORD:?Define MONOLITO_DB_PASSWORD}
-      CATALOGO_DB_PASSWORD: ${CATALOGO_DB_PASSWORD:-}
+      CATALOGO_DB_PASSWORD: ${CATALOGO_DB_PASSWORD:?Define CATALOGO_DB_PASSWORD}
       PRESTAMOS_DB_PASSWORD: ${PRESTAMOS_DB_PASSWORD:-}
-      IMPORTACION_DB_PASSWORD: ${IMPORTACION_DB_PASSWORD:-}
+      IMPORTACION_DB_PASSWORD: ${IMPORTACION_DB_PASSWORD:?Define IMPORTACION_DB_PASSWORD}
     ports:
       - "127.0.0.1:${POSTGRES_PUERTO:-5432}:5432"
     volumes:
@@ -34,6 +39,28 @@ services:
       interval: 5s
       timeout: 5s
       retries: 20
+
+  # Ejecuta en cada arranque el mismo script idempotente de esquemas y roles: un volumen creado antes
+  # (roles NOLOGIN de servicios que aún no existían) o una contraseña cambiada se corrigen sin borrar datos.
+  esquemas:
+    image: postgres:17.11
+    entrypoint: ["sh", "/docker-entrypoint-initdb.d/01-esquemas-y-roles.sh"]
+    environment:
+      PGHOST: postgres
+      PGPASSWORD: ${POSTGRES_ADMIN_PASSWORD}
+      POSTGRES_DB: biblioteca
+      POSTGRES_USER: biblioteca_admin
+      USUARIOS_DB_PASSWORD: ${USUARIOS_DB_PASSWORD}
+      MONOLITO_DB_PASSWORD: ${MONOLITO_DB_PASSWORD}
+      CATALOGO_DB_PASSWORD: ${CATALOGO_DB_PASSWORD}
+      PRESTAMOS_DB_PASSWORD: ${PRESTAMOS_DB_PASSWORD:-}
+      IMPORTACION_DB_PASSWORD: ${IMPORTACION_DB_PASSWORD}
+    volumes:
+      - ./docker/postgres/init:/docker-entrypoint-initdb.d:ro
+    restart: "no"
+    depends_on:
+      postgres:
+        condition: service_healthy
 
   usuarios:
     build:
@@ -53,8 +80,32 @@ services:
       INTERNAL_TOKEN: ${INTERNAL_TOKEN:?Define INTERNAL_TOKEN}
       SESSION_COOKIE_SECURE: ${SESSION_COOKIE_SECURE:-false}
     depends_on:
-      postgres:
-        condition: service_healthy
+      esquemas:
+        condition: service_completed_successfully
+
+  catalogo:
+    build:
+      context: ./backend
+      args:
+        MODULO: catalogo-service
+    image: biblioteca/catalogo-service:local
+    environment:
+      SERVER_PORT: 8082
+      PUERTO_SALUD: 8082
+      # Perfil dev: carga el catálogo de ejemplo (db/seed, mismos ids que la V4 del monolito).
+      SPRING_PROFILES_ACTIVE: ${CATALOGO_PERFIL:-dev}
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/biblioteca?currentSchema=catalogo,public
+      SPRING_DATASOURCE_USERNAME: catalogo_user
+      CATALOGO_DB_PASSWORD: ${CATALOGO_DB_PASSWORD}
+      SPRING_JPA_SHOW_SQL: "false"
+      # Circulación (hoy en el monolito): alta, retirada y estado de copias. Si no responde, 503.
+      SERVICIOS_PRESTAMOS_URL: http://monolito:8083
+      JWT_SECRET: ${JWT_SECRET}
+      INTERNAL_TOKEN: ${INTERNAL_TOKEN}
+      SESSION_COOKIE_SECURE: ${SESSION_COOKIE_SECURE:-false}
+    depends_on:
+      esquemas:
+        condition: service_completed_successfully
 
   monolito:
     build:
@@ -63,23 +114,54 @@ services:
         MODULO: monolito
     image: biblioteca/monolito:local
     environment:
-      SERVER_PORT: 8082
-      PUERTO_SALUD: 8082
-      # Esquema de transición "monolito" (catálogo + préstamos) hasta extraer esos servicios.
-      # Flyway usa el esquema actual (monolito) para sus tablas e historial; public solo aporta
-      # las funciones de pg_trgm instaladas por el script de inicialización.
+      SERVER_PORT: 8083
+      PUERTO_SALUD: 8083
+      # Esquema "monolito": préstamos, lista de espera y circulación de copias (el catálogo es de
+      # catalogo-service desde la V16). Flyway usa el esquema actual para sus tablas e historial;
+      # public solo aporta las funciones de pg_trgm instaladas por el script de inicialización.
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/biblioteca?currentSchema=monolito,public
       SPRING_DATASOURCE_USERNAME: monolito_user
       DB_PASSWORD: ${MONOLITO_DB_PASSWORD}
       SPRING_JPA_SHOW_SQL: "false"
       SERVICIOS_USUARIOS_URL: http://usuarios:8081
+      # Títulos de préstamos y solicitudes; el outbox le envía los cambios de estado de las copias.
+      SERVICIOS_CATALOGO_URL: http://catalogo:8082
       JWT_SECRET: ${JWT_SECRET}
       INTERNAL_TOKEN: ${INTERNAL_TOKEN}
       SESSION_COOKIE_SECURE: ${SESSION_COOKIE_SECURE:-false}
     depends_on:
-      postgres:
-        condition: service_healthy
+      esquemas:
+        condition: service_completed_successfully
       usuarios:
+        condition: service_healthy
+
+  importacion:
+    build:
+      context: ./backend
+      args:
+        MODULO: importacion-service
+    image: biblioteca/importacion-service:local
+    environment:
+      SERVER_PORT: 8084
+      PUERTO_SALUD: 8084
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/biblioteca?currentSchema=importacion
+      SPRING_DATASOURCE_USERNAME: importacion_user
+      IMPORTACION_DB_PASSWORD: ${IMPORTACION_DB_PASSWORD}
+      SERVICIOS_CATALOGO_URL: http://catalogo:8082
+      IMPORTACION_ARCHIVO: /datos/catalogo_100k.zip
+      IMPORTACION_TAMANO_LOTE: ${IMPORTACION_TAMANO_LOTE:-2000}
+      IMPORTACION_TIMEOUT_LOTE: ${IMPORTACION_TIMEOUT_LOTE:-30s}
+      IMPORTACION_LIBROS_ESPERADOS: ${IMPORTACION_LIBROS_ESPERADOS:-100000}
+      IMPORTACION_AUTO: ${IMPORTACION_AUTO:-false}
+      JWT_SECRET: ${JWT_SECRET}
+      INTERNAL_TOKEN: ${INTERNAL_TOKEN}
+      SESSION_COOKIE_SECURE: ${SESSION_COOKIE_SECURE:-false}
+    volumes:
+      - ./catalogo:/datos:ro
+    depends_on:
+      esquemas:
+        condition: service_completed_successfully
+      catalogo:
         condition: service_healthy
 
   gateway:
@@ -92,13 +174,19 @@ services:
       SERVER_PORT: 8080
       PUERTO_SALUD: 8080
       SERVICIOS_USUARIOS_URL: http://usuarios:8081
-      SERVICIOS_MONOLITO_URL: http://monolito:8082
+      SERVICIOS_CATALOGO_URL: http://catalogo:8082
+      SERVICIOS_MONOLITO_URL: http://monolito:8083
+      SERVICIOS_IMPORTACION_URL: http://importacion:8084
     ports:
-      - "127.0.0.1:8080:8080"
+      - "127.0.0.1:${GATEWAY_PUERTO:-8080}:8080"
     depends_on:
       usuarios:
         condition: service_healthy
+      catalogo:
+        condition: service_healthy
       monolito:
+        condition: service_healthy
+      importacion:
         condition: service_healthy
 
 volumes:

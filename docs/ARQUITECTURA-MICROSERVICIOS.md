@@ -531,7 +531,26 @@ Un `@Configuration` crea estos clientes con `RestClient` usando `SERVICIOS_USUAR
 
 **Ejecutar un servicio desde el IDE.** Un `compose.dev.yml` publica `127.0.0.1:8081-8084`. Así se puede levantar todo con Docker menos el servicio en el que se trabaja, que se arranca desde el IDE con el perfil `local` (URLs `http://localhost:808x`).
 
-### 11.5 Cómo arrancar el estado actual (#100, #101)
+### 11.5 Cómo arrancar el estado actual (#100-#104)
+
+Estado implementado: Gateway, Usuarios, **Catálogo (#102)**, **Importación (#104)** y el monolito, que ya
+solo contiene Préstamos, lista de espera y la circulación de copias (`ejemplares_circulacion` + outbox).
+Préstamos (#103) sigue dentro del monolito, en el esquema `monolito`, que hace el papel del esquema `prestamos`.
+
+| Pieza | Puerto | Esquema / rol | Rutas públicas (Gateway) |
+|---|---|---|---|
+| gateway | 8080 (único publicado) | — | `/internal/**` → 404 |
+| usuarios-service | 8081 | `usuarios` / `usuarios_user` | `/api/auth/**`, `/api/usuarios/**` |
+| catalogo-service | 8082 | `catalogo` / `catalogo_user` | `/api/libros/**` (categorías y ejemplares incluidos), `/api/materias/**` |
+| monolito (préstamos) | 8083 | `monolito` / `monolito_user` | resto de `/api/**`, Swagger |
+| importacion-service | 8084 | `importacion` / `importacion_user` | `/api/importaciones/**` (bibliotecario o administrador) |
+
+Llamadas internas (`X-Internal-Token`, conexión 1 s, lectura 2 s, 503 `SERVICIO_NO_DISPONIBLE` si fallan):
+Catálogo → monolito `PUT /internal/ejemplares/{id}` y `PUT /internal/libros/{id}/retirada`; monolito →
+Catálogo `POST /internal/libros/resumen` (títulos; si Catálogo cae se devuelven con `datosIncompletos`) y
+`PUT /internal/ejemplares/estado` (outbox); Importación → Catálogo `POST /internal/importacion/lotes`
+(lectura de hasta 30 s por lote, `IMPORTACION_TIMEOUT_LOTE`), `GET /internal/importacion/recuento` y
+`POST /internal/importacion/sincronizacion`.
 
 Con Docker (todo en contenedores, gateway en `http://localhost:8080`):
 
@@ -539,14 +558,30 @@ Con Docker (todo en contenedores, gateway en `http://localhost:8080`):
 docker compose -f compose.microservicios.yml up --build
 ```
 
-Necesita en `.env` `JWT_SECRET`, `INTERNAL_TOKEN`, `POSTGRES_ADMIN_PASSWORD`, `USUARIOS_DB_PASSWORD` y `MONOLITO_DB_PASSWORD` (ver `.env.example`). Usuarios arranca con el perfil `dev` (usuarios de ejemplo); se cambia con `USUARIOS_PERFIL`.
+Necesita en `.env` `JWT_SECRET`, `INTERNAL_TOKEN`, `POSTGRES_ADMIN_PASSWORD`, `USUARIOS_DB_PASSWORD`,
+`MONOLITO_DB_PASSWORD`, `CATALOGO_DB_PASSWORD` e `IMPORTACION_DB_PASSWORD` (ver `.env.example`). El
+servicio de un solo uso `esquemas` vuelve a aplicar el script de esquemas y roles en cada arranque, así que
+un volumen creado antes (roles `NOLOGIN`) se corrige sin borrar datos. Usuarios y Catálogo arrancan con el
+perfil `dev` (datos de ejemplo); se cambia con `USUARIOS_PERFIL` y `CATALOGO_PERFIL`.
 
-Sin Docker para los servicios (PostgreSQL con la base `biblioteca` ya inicializada por el script), desde `backend`, cada uno en su terminal y con las mismas variables `JWT_SECRET` e `INTERNAL_TOKEN`:
+Catálogo de 100 000 libros: `IMPORTACION_AUTO=true` lo importa al arrancar si Catálogo tiene menos de
+`IMPORTACION_LIBROS_ESPERADOS`, o un bibliotecario lanza `POST /api/importaciones` (202 + `Location`) y
+consulta `GET /api/importaciones/{id}`. Lee `catalogo/catalogo_100k.zip` (montado en `/datos`), valida el CSV
+como el antiguo script SQL y envía lotes de `IMPORTACION_TAMANO_LOTE` libros; es idempotente.
+
+Datos de una instalación anterior: `scripts/migrar-usuarios.ps1` y después `scripts/migrar-catalogo.ps1`
+(copia libros, ejemplares y materias al esquema `catalogo` conservando los ids y completa
+`ejemplares_circulacion`; por defecto desde las tablas que la V16 del monolito dejó sin uso).
+
+Sin Docker para los servicios (PostgreSQL con la base `biblioteca` ya inicializada por el script), desde
+`backend`, cada uno en su terminal y con las mismas variables `JWT_SECRET` e `INTERNAL_TOKEN`:
 
 ```powershell
-.\mvnw.cmd -pl usuarios-service -am spring-boot:run   # 8081 (USUARIOS_DB_PASSWORD; perfil dev opcional)
-.\mvnw.cmd -pl monolito -am spring-boot:run           # 8082 (SPRING_DATASOURCE_URL=...?currentSchema=monolito,public, usuario monolito_user)
-.\mvnw.cmd -pl gateway spring-boot:run                # 8080
+.\mvnw.cmd -pl usuarios-service -am spring-boot:run     # 8081 (USUARIOS_DB_PASSWORD; perfil dev opcional)
+.\mvnw.cmd -pl catalogo-service -am spring-boot:run     # 8082 (CATALOGO_DB_PASSWORD; perfil dev opcional)
+.\mvnw.cmd -pl monolito -am spring-boot:run             # 8083 (SPRING_DATASOURCE_URL=...?currentSchema=monolito,public, usuario monolito_user)
+.\mvnw.cmd -pl importacion-service -am spring-boot:run  # 8084 (IMPORTACION_DB_PASSWORD)
+.\mvnw.cmd -pl gateway spring-boot:run                  # 8080
 ```
 
 El frontend (`npm run dev`) no cambia: su proxy sigue apuntando a `http://localhost:8080`.

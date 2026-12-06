@@ -1,11 +1,9 @@
 package com.biblioteca.backend.prestamo;
 
 import com.biblioteca.backend.BackendApplication;
-import com.biblioteca.backend.catalogo.Ejemplar;
-import com.biblioteca.backend.catalogo.EjemplarRepository;
-import com.biblioteca.backend.catalogo.EstadoEjemplar;
-import com.biblioteca.backend.catalogo.Libro;
-import com.biblioteca.backend.catalogo.LibroRepository;
+import com.biblioteca.backend.catalogo.CatalogoFalso;
+import com.biblioteca.backend.pruebas.CirculacionDePrueba;
+import com.biblioteca.backend.pruebas.CirculacionDePrueba.LibroPrueba;
 import com.biblioteca.backend.usuarios.EstadoUsuario;
 import com.biblioteca.backend.usuarios.UsuariosFalsos;
 import com.jayway.jsonpath.JsonPath;
@@ -51,8 +49,9 @@ class PrestamoIntegrationTests {
     @Autowired private MockMvc mvc;
     @Autowired private PrestamoService prestamoService;
     @Autowired private PrestamoRepository prestamos;
-    @Autowired private LibroRepository libros;
-    @Autowired private EjemplarRepository ejemplares;
+    @Autowired private CirculacionDePrueba datos;
+    @Autowired private CatalogoFalso catalogoFalso;
+    @Autowired private EjemplarCirculacionRepository copias;
     @Autowired private UsuariosFalsos usuarios;
     @Autowired private JdbcTemplate jdbc;
     @Autowired private PlatformTransactionManager transactionManager;
@@ -65,17 +64,17 @@ class PrestamoIntegrationTests {
         return usuarios.estudiante();
     }
 
-    /** Crea un libro con un ejemplar DISPONIBLE por cada código. */
-    private Libro libro(String titulo, String... codigos) {
-        Libro libro = libros.saveAndFlush(new Libro(null, titulo, "Autor de prueba", null, "Pruebas", 2020));
-        for (String codigo : codigos) {
-            ejemplares.saveAndFlush(new Ejemplar(libro, codigo));
-        }
-        return libro;
+    /** Libro en el Catálogo simulado con una copia DISPONIBLE en circulación por cada código. */
+    private LibroPrueba libro(String titulo, String... codigos) {
+        return datos.libro(titulo, codigos);
     }
 
     private String estadoEjemplar(String codigo) {
-        return jdbc.queryForObject("SELECT estado FROM ejemplares WHERE codigo = ?", String.class, codigo);
+        return datos.estado(codigo);
+    }
+
+    private EjemplarCirculacion copia(String codigo) {
+        return copias.findById(datos.idCopia(codigo)).orElseThrow();
     }
 
     private long activos(EstadoUsuario usuario) {
@@ -99,7 +98,7 @@ class PrestamoIntegrationTests {
     @Test
     void unEstudiantePideUnLibroYSeLePrestaUnEjemplarLibre() throws Exception {
         EstadoUsuario ana = estudiante("prestamos-ana@example.com");
-        Libro libro = libro("Zzprestamos Libro", "EJ-PR-1", "EJ-PR-2");
+        LibroPrueba libro = libro("Zzprestamos Libro", "EJ-PR-1", "EJ-PR-2");
 
         String respuesta = pedir(ana, libro.getId())
             .andExpect(status().isCreated())
@@ -113,13 +112,15 @@ class PrestamoIntegrationTests {
         LocalDateTime vencimiento = LocalDateTime.parse(JsonPath.read(respuesta, "$.fechaVencimiento"));
         assertEquals(inicio.plusDays(30), vencimiento);
         assertEquals("PRESTADO", estadoEjemplar("EJ-PR-1"));
+        entityManager.flush();
+        assertEquals(1, jdbc.queryForObject("SELECT count(*) FROM outbox_ejemplares WHERE libro_id = ? AND estado = 'PRESTADO' AND version = 1", Integer.class, libro.getId()));
         assertEquals("DISPONIBLE", estadoEjemplar("EJ-PR-2"));
         assertEquals(1, activos(ana));
     }
 
     @Test
     void cadaPrestamoUsaOtroEjemplarYCuandoNoQuedanDevuelve409() throws Exception {
-        Libro libro = libro("Zzprestamos Dos Copias", "EJ-PR-A", "EJ-PR-B");
+        LibroPrueba libro = libro("Zzprestamos Dos Copias", "EJ-PR-A", "EJ-PR-B");
 
         pedir(estudiante("prestamos-ana@example.com"), libro.getId())
             .andExpect(status().isCreated()).andExpect(jsonPath("$.ejemplarCodigo").value("EJ-PR-A"));
@@ -135,12 +136,11 @@ class PrestamoIntegrationTests {
 
     @Test
     void noSePrestanEjemplaresRetiradosNiPrestados() throws Exception {
-        Libro libro = libro("Zzprestamos Sin Copias Libres", "EJ-PR-RETIRADO", "EJ-PR-PRESTADO");
-        Ejemplar retirado = ejemplares.findByCodigo("EJ-PR-RETIRADO").orElseThrow();
-        retirado.retirar();
-        Ejemplar prestado = ejemplares.findByCodigo("EJ-PR-PRESTADO").orElseThrow();
-        prestado.actualizarDatos("EJ-PR-PRESTADO", EstadoEjemplar.PRESTADO);
-        ejemplares.flush();
+        LibroPrueba libro = libro("Zzprestamos Sin Copias Libres", "EJ-PR-RETIRADO", "EJ-PR-PRESTADO");
+        datos.retirarCopia(datos.idCopia("EJ-PR-RETIRADO"));
+        long prestado = datos.idCopia("EJ-PR-PRESTADO");
+        datos.marcarPrestada(prestado);
+        jdbc.update("INSERT INTO prestamos (ejemplar_id, usuario_id, fecha_prestamo, fecha_vencimiento, estado) VALUES (?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP + INTERVAL '30' DAY, 'ACTIVO')", prestado, 999L);
 
         pedir(estudiante("prestamos-ana@example.com"), libro.getId())
             .andExpect(status().isConflict())
@@ -154,7 +154,7 @@ class PrestamoIntegrationTests {
             pedir(ana, libro("Zzprestamos Limite " + i, "EJ-PR-L" + i).getId())
                 .andExpect(status().isCreated());
         }
-        Libro sexto = libro("Zzprestamos Limite 6", "EJ-PR-L6");
+        LibroPrueba sexto = libro("Zzprestamos Limite 6", "EJ-PR-L6");
 
         pedir(ana, sexto.getId())
             .andExpect(status().isConflict())
@@ -169,8 +169,8 @@ class PrestamoIntegrationTests {
     void unPrestamoVencidoBloqueaYAlDevolverloSeDesbloquea() throws Exception {
         EstadoUsuario ana = estudiante("prestamos-ana@example.com");
         libro("Zzprestamos Vencido", "EJ-PR-VENCIDO");
-        Libro nuevo = libro("Zzprestamos Nuevo", "EJ-PR-NUEVO");
-        long ejemplarVencido = ejemplares.findByCodigo("EJ-PR-VENCIDO").orElseThrow().getId();
+        LibroPrueba nuevo = libro("Zzprestamos Nuevo", "EJ-PR-NUEVO");
+        long ejemplarVencido = datos.idCopia("EJ-PR-VENCIDO");
         LocalDateTime ahora = LocalDateTime.now();
         jdbc.update("""
             INSERT INTO prestamos (ejemplar_id, usuario_id, fecha_prestamo, fecha_vencimiento, estado)
@@ -193,9 +193,8 @@ class PrestamoIntegrationTests {
     @Test
     void unLibroInexistenteORetiradoDevuelve404() throws Exception {
         EstadoUsuario ana = estudiante("prestamos-ana@example.com");
-        Libro retirado = libro("Zzprestamos Retirado", "EJ-PR-LIBRO-RETIRADO");
-        retirado.retirar();
-        libros.flush();
+        LibroPrueba retirado = libro("Zzprestamos Retirado", "EJ-PR-LIBRO-RETIRADO");
+        datos.retirarLibro(retirado.id());
 
         pedir(ana, 999_999_999L)
             .andExpect(status().isNotFound())
@@ -232,7 +231,7 @@ class PrestamoIntegrationTests {
     @Test
     void sinTokenCsrfDevuelve403() throws Exception {
         EstadoUsuario ana = estudiante("prestamos-ana@example.com");
-        Libro libro = libro("Zzprestamos Csrf", "EJ-PR-CSRF");
+        LibroPrueba libro = libro("Zzprestamos Csrf", "EJ-PR-CSRF");
 
         mvc.perform(post("/api/prestamos").cookie(usuarios.sesion(ana))
                 .contentType(MediaType.APPLICATION_JSON).content("{\"libroId\": " + libro.getId() + "}"))
@@ -243,7 +242,7 @@ class PrestamoIntegrationTests {
     @ParameterizedTest
     @ValueSource(strings = {"LIBRARIAN", "ADMIN"})
     void bibliotecariosYAdministradoresNoPuedenPedirPrestamos(String rol) throws Exception {
-        Libro libro = libro("Zzprestamos Personal", "EJ-PR-PERSONAL");
+        LibroPrueba libro = libro("Zzprestamos Personal", "EJ-PR-PERSONAL");
 
         mvc.perform(post("/api/prestamos").with(user("personal").roles(rol)).with(csrf())
                 .contentType(MediaType.APPLICATION_JSON).content("{\"libroId\": " + libro.getId() + "}"))
@@ -289,55 +288,24 @@ class PrestamoIntegrationTests {
 
             assertEquals(List.of("PRESTADO", "SIN_EJEMPLARES"), resultados);
             assertEquals(1, jdbc.queryForObject("""
-                SELECT COUNT(*) FROM prestamos p JOIN ejemplares e ON e.id = p.ejemplar_id
+                SELECT COUNT(*) FROM prestamos p JOIN ejemplares_circulacion e ON e.ejemplar_id = p.ejemplar_id
                 WHERE e.libro_id = ?
                 """, Integer.class, libroId));
             assertEquals("PRESTADO", estadoEjemplar("EJ-PR-CONCURRENCIA"));
         } finally {
             hilos.shutdownNow();
-            jdbc.update("DELETE FROM prestamos WHERE ejemplar_id IN (SELECT id FROM ejemplares WHERE libro_id = ?)", libroId);
-            jdbc.update("DELETE FROM ejemplares WHERE libro_id = ?", libroId);
-            jdbc.update("DELETE FROM libros WHERE id = ?", libroId);
+            datos.borrar(libroId);
         }
     }
 
-    // --- F) Disponibilidad en el catálogo ---
-
-    private ResultActions catalogo(String titulo, String vista) throws Exception {
-        return mvc.perform(get("/api/libros").param("q", titulo).param("vista", vista)
-            .with(user("lector").roles("STUDENT")));
-    }
-
-    @Test
-    void trasPrestarLaUnicaCopiaElLibroDejaDeEstarDisponible() throws Exception {
-        Libro libro = libro("Zzprestamos Catalogo Una", "EJ-PR-CAT-1");
-        catalogo("Zzprestamos Catalogo Una", "DISPONIBLES").andExpect(jsonPath("$.totalElements").value(1));
-
-        pedir(estudiante("prestamos-ana@example.com"), libro.getId()).andExpect(status().isCreated());
-
-        catalogo("Zzprestamos Catalogo Una", "TODOS")
-            .andExpect(jsonPath("$.totalElements").value(1))
-            .andExpect(jsonPath("$.content[0].disponible").value(false));
-        catalogo("Zzprestamos Catalogo Una", "DISPONIBLES").andExpect(jsonPath("$.totalElements").value(0));
-        catalogo("Zzprestamos Catalogo Una", "BIBLIOTECA").andExpect(jsonPath("$.totalElements").value(1));
-    }
-
-    @Test
-    void conOtraCopiaLibreElLibroSigueDisponible() throws Exception {
-        Libro libro = libro("Zzprestamos Catalogo Dos", "EJ-PR-CAT-2A", "EJ-PR-CAT-2B");
-
-        pedir(estudiante("prestamos-ana@example.com"), libro.getId()).andExpect(status().isCreated());
-
-        catalogo("Zzprestamos Catalogo Dos", "TODOS")
-            .andExpect(jsonPath("$.content[0].disponible").value(true));
-        catalogo("Zzprestamos Catalogo Dos", "DISPONIBLES").andExpect(jsonPath("$.totalElements").value(1));
-    }
+    // --- F) Devolución y consultas propias ---
+    // (La disponibilidad en GET /api/libros se prueba en catalogo-service: llega por el outbox.)
 
     @Test
     void devolverUsaLaIdentidadDeSesionYConservaElHistorial() throws Exception {
         EstadoUsuario propietario = estudiante("devolucion-propietario@example.com");
         EstadoUsuario otro = estudiante("devolucion-otro@example.com");
-        Libro libro = libro("Devolución API", "EJ-DEV-API");
+        LibroPrueba libro = libro("Devolución API", "EJ-DEV-API");
         PrestamoResponse creado = prestamoService.prestar(propietario.id(), libro.getId());
         String ruta = "/api/prestamos/" + creado.id() + "/devolucion";
 
@@ -350,9 +318,9 @@ class PrestamoIntegrationTests {
             .andExpect(status().isOk()).andExpect(jsonPath("$.id").value(creado.id()))
             .andExpect(jsonPath("$.estado").value("DEVUELTO"))
             .andExpect(jsonPath("$.fechaDevolucion").isNotEmpty());
-        prestamos.flush(); ejemplares.flush();
+        entityManager.flush();
         assertEquals("DISPONIBLE", estadoEjemplar("EJ-DEV-API"));
-        catalogo("Devolución API", "DISPONIBLES").andExpect(jsonPath("$.totalElements").value(1));
+        assertEquals(1, jdbc.queryForObject("SELECT count(*) FROM outbox_ejemplares WHERE ejemplar_id = ? AND estado = 'DISPONIBLE'", Integer.class, datos.idCopia("EJ-DEV-API")));
         assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM prestamos WHERE id = ? AND estado = 'DEVUELTO' AND fecha_devolucion IS NOT NULL", Integer.class, creado.id()));
         mvc.perform(post(ruta).cookie(usuarios.sesion(propietario)).with(csrf()))
             .andExpect(status().isConflict()).andExpect(jsonPath("$.codigo").value("PRESTAMO_YA_DEVUELTO"));
@@ -386,7 +354,7 @@ class PrestamoIntegrationTests {
     @DirtiesContext(methodMode = DirtiesContext.MethodMode.BEFORE_METHOD)
     void devolucionAceptaElJwtYElCsrfCreadosPorUsuarios() throws Exception {
         EstadoUsuario propietario = estudiante("devolucion-sesion@example.com");
-        Libro libro = libro("Devolución sesión", "EJ-DEV-SESION");
+        LibroPrueba libro = libro("Devolución sesión", "EJ-DEV-SESION");
         PrestamoResponse creado = prestamoService.prestar(propietario.id(), libro.getId());
         // Cookie JWT como la del login de Usuarios y CSRF como el de GET /api/auth/csrf de Usuarios.
         Cookie jwt = usuarios.sesion(propietario);
@@ -407,12 +375,12 @@ class PrestamoIntegrationTests {
         EstadoUsuario ana = estudiante("mis-prestamos-ana@example.com");
         EstadoUsuario luis = estudiante("mis-prestamos-luis@example.com");
         EstadoUsuario vacio = estudiante("mis-prestamos-vacio@example.com");
-        Libro libro = libro("Libro propio", "EJ-MIOS-1", "EJ-MIOS-2", "EJ-MIOS-3", "EJ-MIOS-4", "EJ-MIOS-5", "EJ-MIOS-6");
-        Libro retirado = libro("Historial retirado", "EJ-MIOS-RET");
+        LibroPrueba libro = libro("Libro propio", "EJ-MIOS-1", "EJ-MIOS-2", "EJ-MIOS-3", "EJ-MIOS-4", "EJ-MIOS-5", "EJ-MIOS-6");
+        LibroPrueba retirado = libro("Historial retirado", "EJ-MIOS-RET");
         long[] ids = new long[7];
         String[] codigos = {"EJ-MIOS-1", "EJ-MIOS-2", "EJ-MIOS-3", "EJ-MIOS-4", "EJ-MIOS-5", "EJ-MIOS-RET", "EJ-MIOS-6"};
         for (int i = 0; i < codigos.length; i++) {
-            ids[i] = prestamos.saveAndFlush(new Prestamo(ejemplares.findByCodigo(codigos[i]).orElseThrow(), i == 4 ? luis.id() : ana.id())).getId();
+            ids[i] = prestamos.saveAndFlush(new Prestamo(copia(codigos[i]), i == 4 ? luis.id() : ana.id())).getId();
         }
         LocalDateTime inicio = LocalDateTime.of(2026, 1, 1, 12, 0);
         jdbc.update("UPDATE prestamos SET fecha_prestamo = ?, fecha_vencimiento = ? WHERE id IN (?, ?, ?)",
@@ -423,7 +391,7 @@ class PrestamoIntegrationTests {
             inicio, inicio.plusDays(30), inicio.plusDays(10), ids[3], ids[5]);
         jdbc.update("UPDATE prestamos SET fecha_prestamo = ?, fecha_vencimiento = ?, fecha_devolucion = ?, estado = 'DEVUELTO' WHERE id = ?",
             inicio, inicio.plusDays(30), inicio.plusDays(20), ids[6]);
-        retirado.retirar(); libros.flush(); entityManager.clear();
+        datos.retirarLibro(retirado.id()); entityManager.clear();
 
         mvc.perform(get("/api/prestamos/mios").param("usuarioId", String.valueOf(luis.id()))
                 .cookie(usuarios.sesion(ana)))
@@ -444,13 +412,40 @@ class PrestamoIntegrationTests {
             .andExpect(jsonPath("$.historial[2].id").value(ids[5]))
             .andExpect(jsonPath("$.historial[2].titulo").value("Historial retirado"))
             .andExpect(jsonPath("$.historial[2].fechaDevolucion").isNotEmpty())
-            .andExpect(jsonPath("$.historial[2].estado").value("DEVUELTO"));
+            .andExpect(jsonPath("$.historial[2].estado").value("DEVUELTO"))
+            .andExpect(jsonPath("$.datosIncompletos").value(false));
         mvc.perform(get("/api/prestamos/mios").cookie(usuarios.sesion(luis)))
             .andExpect(status().isOk()).andExpect(jsonPath("$.activos.length()").value(1))
             .andExpect(jsonPath("$.activos[0].id").value(ids[4])).andExpect(jsonPath("$.historial.length()").value(0));
         mvc.perform(get("/api/prestamos/mios").cookie(usuarios.sesion(vacio)))
             .andExpect(status().isOk()).andExpect(jsonPath("$.activos.length()").value(0))
             .andExpect(jsonPath("$.historial.length()").value(0));
+    }
+
+    @Test
+    void siCatalogoNoRespondeMisPrestamosSaleSinTituloYConAviso() throws Exception {
+        EstadoUsuario ana = estudiante("mis-prestamos-degradado@example.com");
+        LibroPrueba libro = libro("Libro sin catálogo", "EJ-MIOS-DEG");
+        prestamoService.prestar(ana.id(), libro.getId());
+        catalogoFalso.caido(true);
+        try {
+            mvc.perform(get("/api/prestamos/mios").cookie(usuarios.sesion(ana)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.datosIncompletos").value(true))
+                .andExpect(jsonPath("$.activos.length()").value(1))
+                .andExpect(jsonPath("$.activos[0].libroId").value(libro.getId()))
+                .andExpect(jsonPath("$.activos[0].titulo").doesNotExist());
+            // El préstamo se hace igual: el título es lo único que falta
+            LibroPrueba otro = libro("Otro sin catálogo", "EJ-MIOS-DEG2");
+            pedir(ana, otro.getId()).andExpect(status().isCreated())
+                .andExpect(jsonPath("$.titulo").doesNotExist())
+                .andExpect(jsonPath("$.datosIncompletos").value(true));
+            // Libro inexistente con Catálogo caído: no se puede saber si existe → 503
+            pedir(ana, 999_999_998L).andExpect(status().isServiceUnavailable())
+                .andExpect(jsonPath("$.codigo").value("SERVICIO_NO_DISPONIBLE"));
+        } finally {
+            catalogoFalso.caido(false);
+        }
     }
 
     @Test
@@ -467,8 +462,8 @@ class PrestamoIntegrationTests {
     void consultaDeVariosPrestamosUsaUnaSolaSentencia() {
         EstadoUsuario ana = estudiante("mis-prestamos-consultas@example.com");
         libro("Libro N1 A", "EJ-N1-A"); libro("Libro N1 B", "EJ-N1-B");
-        prestamos.saveAndFlush(new Prestamo(ejemplares.findByCodigo("EJ-N1-A").orElseThrow(), ana.id()));
-        prestamos.saveAndFlush(new Prestamo(ejemplares.findByCodigo("EJ-N1-B").orElseThrow(), ana.id()));
+        prestamos.saveAndFlush(new Prestamo(copia("EJ-N1-A"), ana.id()));
+        prestamos.saveAndFlush(new Prestamo(copia("EJ-N1-B"), ana.id()));
         entityManager.flush(); entityManager.clear();
         var stats = entityManagerFactory.unwrap(org.hibernate.SessionFactory.class).getStatistics();
         boolean habilitada = stats.isStatisticsEnabled();
