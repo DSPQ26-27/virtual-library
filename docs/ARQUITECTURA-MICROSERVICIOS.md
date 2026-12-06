@@ -274,15 +274,22 @@ Todos los servicios usan `ProblemDetail` (RFC 9457) con un campo `codigo`, que c
 
 ## 8. Fallos de comunicación (#105)
 
-| Llamada | Timeout | Reintentos | Si falla |
-|---|---|---|---|
-| Préstamos → Usuarios (estado) | 1 s conexión, 2 s lectura | 1, solo antes de abrir la transacción | 503, sin cambios |
-| Préstamos → Catálogo (títulos) | 2 s | 1 | Se devuelve la lista con `titulo: null` y `datosIncompletos: true`. El frontend muestra «Libro #id» |
-| Préstamos → Catálogo (outbox) | 2 s | indefinidos (el job vuelve a intentar) | Los cambios esperan en el outbox |
-| Catálogo → Préstamos (alta/retirada) | 2 s | 0 (lo repite el usuario) | 503 y rollback en Catálogo |
-| Importación → Catálogo (lote) | 10 s | 3 con espera creciente | El trabajo queda `FALLIDO` con la fila de error |
+Valores reales (configurables con `servicios.<destino>.timeout-*`, `reintentos` y `reintento-espera-ms`). Solo se repiten llamadas idempotentes y solo ante fallos transitorios: error de red o timeout, 502, 503 y 504 (`comun-seguridad/.../http/FalloTransitorio`); un 4xx o un 500 nunca. Espera entre intentos ×2.
 
-Herramientas: `RestClient` con interfaces `@HttpExchange` de Spring Framework 7 y `@Retryable` del núcleo de Spring 7 para las lecturas idempotentes. Sin Resilience4j ni broker, para no añadir piezas nuevas. Cada servicio expone `/actuator/health` y Docker Compose usa `healthcheck` y `depends_on: condition: service_healthy`.
+| Llamada | Timeout | Reintentos | ¿Idempotente? | Si falla |
+|---|---|---|---|---|
+| Gateway → cualquier servicio (proxy) | 2 s conexión, 10 s lectura (`GATEWAY_TIMEOUT_*`) | 0: no sabe si un préstamo o una devolución llegó a hacerse | — | 503 `SERVICIO_NO_DISPONIBLE` con `servicio` y `Retry-After: 5`; los 4xx/5xx que responde el servicio pasan tal cual |
+| Préstamos → Usuarios `GET /internal/usuarios/{id}/estado` (préstamo, renovación, espera) | 1 s / 2 s | 1 (200 ms), antes de abrir la transacción | Sí (lectura) | 503, sin cambios (falla en cerrado) |
+| Préstamos → Usuarios `POST /internal/usuarios/estado` (cola FIFO de la devolución) | 1 s / 2 s | 0: se hace con el bloqueo `coordinacion_prestamos` tomado; lo retiene como mucho 3 s | Sí, pero no se repite | 503 y se revierte la devolución entera |
+| Préstamos → Catálogo `GET /internal/libros/{id}/resumen` | 1 s / 2 s | 1 (200 ms), sin bloqueo ni transacción | Sí | 503 |
+| Préstamos → Catálogo `POST /internal/libros/resumen` (títulos) | 1 s / 2 s | 0: ya se degrada | Sí | Lista con `titulo: null` y `datosIncompletos: true` |
+| Préstamos → Catálogo `PUT /internal/ejemplares/estado` (outbox) | 1 s / 2 s | El planificador lo repite cada 3 s (`outbox.intervalo`) | Sí (versión) | Los avisos esperan en el outbox |
+| Catálogo → Préstamos `PUT /internal/ejemplares/{id}` y `/libros/{id}/retirada` | 1 s / 2 s | 1 (200 ms); cada intento toma y suelta el bloqueo en Préstamos | Sí | 503 y rollback en Catálogo; 409 sin reintento |
+| Importación → Catálogo lote, recuento y sincronización | 1 s / 30 s (`IMPORTACION_TIMEOUT_LOTE`) | 2 (1 s y 2 s) | Sí (upsert) | La importación queda `FALLIDA` con el error |
+
+`GET /api/health` del gateway responde siempre 200 con `estado` (`UP` o `DEGRADADO`) y `servicios` (`UP`/`DOWN` de cada uno, según su `/actuator/health`, 1 s como máximo en paralelo).
+
+Herramientas: `RestClient` con interfaces `@HttpExchange` y `@Retryable` de Spring Framework 7 (`@EnableResilientMethods`). Sin Resilience4j ni broker. No hay `@ConcurrencyLimit`: los timeouts cortos y el pool de Tomcat ya limitan cuántas peticiones esperan a un servicio caído. Docker Compose usa `healthcheck` y `depends_on: condition: service_healthy`.
 
 ## 9. Plan B de mitad de sprint
 

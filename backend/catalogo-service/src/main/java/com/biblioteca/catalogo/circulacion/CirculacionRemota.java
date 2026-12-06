@@ -1,6 +1,8 @@
 package com.biblioteca.catalogo.circulacion;
 
 import com.biblioteca.catalogo.EjemplarConPrestamoActivoException;
+import com.biblioteca.comun.http.FalloTransitorio;
+import org.springframework.resilience.annotation.Retryable;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestClientException;
@@ -10,6 +12,11 @@ import org.springframework.web.client.RestClientException;
  * {@link EjemplarConPrestamoActivoException} y cualquier otro error (red, timeout, 5xx o respuesta
  * vacía) en {@link ServicioNoDisponibleException}. Las dos salen del método {@code @Transactional}
  * del servicio y revierten el cambio local.
+ *
+ * <p>Reintentos (#105): las dos llamadas son PUT idempotentes (Préstamos acepta la misma petición
+ * repetida), así que repiten una vez los fallos transitorios ({@link FalloTransitorio}); un 409 u otro 4xx
+ * no se repite. Cada intento es una petición independiente: Préstamos toma y suelta su bloqueo en cada
+ * una, nunca lo mantiene entre intentos.
  */
 @Component
 public class CirculacionRemota {
@@ -22,6 +29,10 @@ public class CirculacionRemota {
         this.cliente = cliente;
     }
 
+    @Retryable(predicate = FalloTransitorio.class,
+        maxRetriesString = "${servicios.prestamos.reintentos:1}",
+        delayString = "${servicios.prestamos.reintento-espera-ms:200}",
+        multiplierString = "${servicios.prestamos.reintento-multiplicador:2}")
     public EstadoCirculacion actualizarEjemplar(long ejemplarId, long libroId, boolean activo, String estado,
             String codigo) {
         try {
@@ -38,6 +49,10 @@ public class CirculacionRemota {
         }
     }
 
+    @Retryable(predicate = FalloTransitorio.class,
+        maxRetriesString = "${servicios.prestamos.reintentos:1}",
+        delayString = "${servicios.prestamos.reintento-espera-ms:200}",
+        multiplierString = "${servicios.prestamos.reintento-multiplicador:2}")
     public void retirarLibro(long libroId) {
         try {
             cliente.retirarLibro(libroId);

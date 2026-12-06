@@ -2,10 +2,19 @@ package com.biblioteca.importacion.catalogo;
 
 import java.util.List;
 import java.util.Map;
+import com.biblioteca.comun.http.FalloTransitorio;
+import org.springframework.resilience.annotation.Retryable;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClientException;
 
-/** Llamadas a Catálogo: cualquier error (red, timeout, 4xx/5xx o respuesta vacía) es ServicioNoDisponible. */
+/**
+ * Llamadas a Catálogo: cualquier error (red, timeout, 4xx/5xx o respuesta vacía) es ServicioNoDisponible.
+ *
+ * <p>Reintentos (#105): las tres llamadas son idempotentes (el lote es un upsert por ISBN / clave de Open
+ * Library, el recuento es una lectura y la sincronización solo da de alta lo que falta), así que repiten
+ * hasta dos veces los fallos transitorios ({@link FalloTransitorio}) con espera creciente (1 s y 2 s). Un
+ * corte breve de Catálogo no hace fallar una importación de 100 000 libros.
+ */
 @Component
 public class CatalogoRemoto {
 
@@ -17,10 +26,18 @@ public class CatalogoRemoto {
         this.cliente = cliente;
     }
 
+    @Retryable(predicate = FalloTransitorio.class,
+        maxRetriesString = "${servicios.catalogo.reintentos:2}",
+        delayString = "${servicios.catalogo.reintento-espera-ms:1000}",
+        multiplierString = "${servicios.catalogo.reintento-multiplicador:2}")
     public ResultadoLote importarLote(List<LibroImportado> libros) {
         return llamar(() -> cliente.importarLote(new LoteImportacion(libros)));
     }
 
+    @Retryable(predicate = FalloTransitorio.class,
+        maxRetriesString = "${servicios.catalogo.reintentos:2}",
+        delayString = "${servicios.catalogo.reintento-espera-ms:1000}",
+        multiplierString = "${servicios.catalogo.reintento-multiplicador:2}")
     public long contarLibros() {
         Map<String, Long> recuento = llamar(cliente::recuento);
         Long libros = recuento.get("libros");
@@ -28,6 +45,10 @@ public class CatalogoRemoto {
         return libros;
     }
 
+    @Retryable(predicate = FalloTransitorio.class,
+        maxRetriesString = "${servicios.catalogo.reintentos:2}",
+        delayString = "${servicios.catalogo.reintento-espera-ms:1000}",
+        multiplierString = "${servicios.catalogo.reintento-multiplicador:2}")
     public int sincronizarCirculacion() {
         Integer ejemplares = llamar(cliente::sincronizarCirculacion).get("ejemplares");
         return ejemplares == null ? 0 : ejemplares;

@@ -9,6 +9,8 @@ import java.util.Optional;
 import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import com.biblioteca.comun.http.FalloTransitorio;
+import org.springframework.resilience.annotation.Retryable;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestClientException;
@@ -17,6 +19,11 @@ import org.springframework.web.client.RestClientException;
  * Llamadas al servicio de Catálogo. Comprobar que un libro existe falla en cerrado (503 si Catálogo no
  * responde); los títulos para mostrar se degradan (§8): si Catálogo no responde, la lista sale sin
  * títulos y con {@code datosIncompletos}, en lugar de fallar.
+ *
+ * <p>Reintentos (#105): {@link #libro} repite una vez los fallos transitorios ({@link FalloTransitorio});
+ * se llama sin bloqueo ni transacción abiertos. {@link #titulos} no se repite: ya se degrada sin fallar y
+ * un reintento solo retrasaría la respuesta. {@link #enviarEstados} tampoco: el outbox lo vuelve a
+ * intentar en la siguiente vuelta del planificador ({@code outbox.intervalo}).
  */
 @Component
 public class CatalogoRemoto {
@@ -36,6 +43,10 @@ public class CatalogoRemoto {
     }
 
     /** Resumen de un libro, o vacío si Catálogo responde 404. 503 si no responde. */
+    @Retryable(predicate = FalloTransitorio.class,
+        maxRetriesString = "${servicios.catalogo.reintentos:1}",
+        delayString = "${servicios.catalogo.reintento-espera-ms:200}",
+        multiplierString = "${servicios.catalogo.reintento-multiplicador:2}")
     public Optional<LibroResumen> libro(long id) {
         try {
             return Optional.of(requerido(cliente.resumen(id)));
