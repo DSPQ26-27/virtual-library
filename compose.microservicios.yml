@@ -1,0 +1,105 @@
+# Arquitectura de microservicios (issues #100 y #101): PostgreSQL con una única base "biblioteca"
+# y un esquema + rol por servicio, servicio de Usuarios, monolito (catálogo + préstamos) y gateway.
+#
+#   docker compose -f compose.microservicios.yml up --build
+#
+# El frontend (npm run dev) sigue apuntando a http://localhost:8080, ahora el gateway.
+# Va en un fichero aparte de compose.yml para no tocar el entorno actual (base biblioteca_db y
+# usuario biblioteca_user que usan el monolito en local, las pruebas de rendimiento y los
+# scripts de importación). Usa otro volumen y otro contenedor, pero el mismo puerto 5432: no
+# levantes los dos a la vez (o cambia POSTGRES_PUERTO).
+
+name: biblioteca-microservicios
+
+services:
+  postgres:
+    image: postgres:17.11
+    container_name: biblioteca-ms-postgres
+    environment:
+      POSTGRES_DB: biblioteca
+      POSTGRES_USER: biblioteca_admin
+      POSTGRES_PASSWORD: ${POSTGRES_ADMIN_PASSWORD:?Define POSTGRES_ADMIN_PASSWORD}
+      USUARIOS_DB_PASSWORD: ${USUARIOS_DB_PASSWORD:?Define USUARIOS_DB_PASSWORD}
+      MONOLITO_DB_PASSWORD: ${MONOLITO_DB_PASSWORD:?Define MONOLITO_DB_PASSWORD}
+      CATALOGO_DB_PASSWORD: ${CATALOGO_DB_PASSWORD:-}
+      PRESTAMOS_DB_PASSWORD: ${PRESTAMOS_DB_PASSWORD:-}
+      IMPORTACION_DB_PASSWORD: ${IMPORTACION_DB_PASSWORD:-}
+    ports:
+      - "127.0.0.1:${POSTGRES_PUERTO:-5432}:5432"
+    volumes:
+      - biblioteca_ms_pgdata:/var/lib/postgresql/data
+      - ./docker/postgres/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U biblioteca_admin -d biblioteca"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  usuarios:
+    build:
+      context: ./backend
+      args:
+        MODULO: usuarios-service
+    image: biblioteca/usuarios-service:local
+    environment:
+      SERVER_PORT: 8081
+      PUERTO_SALUD: 8081
+      # Perfil dev: carga los usuarios de ejemplo (db/seed). Quitarlo fuera de desarrollo.
+      SPRING_PROFILES_ACTIVE: ${USUARIOS_PERFIL:-dev}
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/biblioteca
+      SPRING_DATASOURCE_USERNAME: usuarios_user
+      USUARIOS_DB_PASSWORD: ${USUARIOS_DB_PASSWORD}
+      JWT_SECRET: ${JWT_SECRET:?Define JWT_SECRET}
+      INTERNAL_TOKEN: ${INTERNAL_TOKEN:?Define INTERNAL_TOKEN}
+      SESSION_COOKIE_SECURE: ${SESSION_COOKIE_SECURE:-false}
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  monolito:
+    build:
+      context: ./backend
+      args:
+        MODULO: monolito
+    image: biblioteca/monolito:local
+    environment:
+      SERVER_PORT: 8082
+      PUERTO_SALUD: 8082
+      # Esquema de transición "monolito" (catálogo + préstamos) hasta extraer esos servicios.
+      # Flyway usa el esquema actual (monolito) para sus tablas e historial; public solo aporta
+      # las funciones de pg_trgm instaladas por el script de inicialización.
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/biblioteca?currentSchema=monolito,public
+      SPRING_DATASOURCE_USERNAME: monolito_user
+      DB_PASSWORD: ${MONOLITO_DB_PASSWORD}
+      SPRING_JPA_SHOW_SQL: "false"
+      SERVICIOS_USUARIOS_URL: http://usuarios:8081
+      JWT_SECRET: ${JWT_SECRET}
+      INTERNAL_TOKEN: ${INTERNAL_TOKEN}
+      SESSION_COOKIE_SECURE: ${SESSION_COOKIE_SECURE:-false}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      usuarios:
+        condition: service_healthy
+
+  gateway:
+    build:
+      context: ./backend
+      args:
+        MODULO: gateway
+    image: biblioteca/gateway:local
+    environment:
+      SERVER_PORT: 8080
+      PUERTO_SALUD: 8080
+      SERVICIOS_USUARIOS_URL: http://usuarios:8081
+      SERVICIOS_MONOLITO_URL: http://monolito:8082
+    ports:
+      - "127.0.0.1:8080:8080"
+    depends_on:
+      usuarios:
+        condition: service_healthy
+      monolito:
+        condition: service_healthy
+
+volumes:
+  biblioteca_ms_pgdata:

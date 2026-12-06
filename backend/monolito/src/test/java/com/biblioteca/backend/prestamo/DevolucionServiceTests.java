@@ -1,7 +1,8 @@
 package com.biblioteca.backend.prestamo;
 
 import com.biblioteca.backend.catalogo.*;
-import com.biblioteca.backend.usuario.*;
+import com.biblioteca.backend.usuarios.EstadoUsuario;
+import com.biblioteca.backend.usuarios.UsuariosFalsos;
 import java.time.LocalDateTime;
 import java.util.UUID;
 import java.util.concurrent.*;
@@ -19,7 +20,7 @@ import static org.junit.jupiter.api.Assertions.*;
 class DevolucionServiceTests {
     @Autowired PrestamoService servicio;
     @Autowired PrestamoRepository prestamos;
-    @Autowired UsuarioRepository usuarios;
+    @Autowired UsuariosFalsos usuarios;
     @Autowired LibroRepository libros;
     @Autowired EjemplarRepository ejemplares;
     @Autowired PlatformTransactionManager manager;
@@ -30,27 +31,25 @@ class DevolucionServiceTests {
     Datos crear(boolean inconsistente) {
         return new TransactionTemplate(manager).execute(s -> {
             String clave = UUID.randomUUID().toString();
-            Usuario u = usuario(clave + "@example.com");
-            Usuario otro = usuario("otro-" + clave + "@example.com");
+            EstadoUsuario u = usuario(clave + "@example.com");
+            EstadoUsuario otro = usuario("otro-" + clave + "@example.com");
             Libro libro = libros.save(new Libro(null, "Prueba", "Autor", null, "Prueba", 2020));
             Ejemplar ejemplar = new Ejemplar(libro, clave);
             if (!inconsistente) ejemplar.prestar();
             ejemplares.save(ejemplar);
-            Prestamo prestamo = prestamos.save(new Prestamo(ejemplar, u));
-            return new Datos(u.getId(), otro.getId(), libro.getId(), ejemplar.getId(), prestamo.getId());
+            Prestamo prestamo = prestamos.save(new Prestamo(ejemplar, u.id()));
+            return new Datos(u.id(), otro.id(), libro.getId(), ejemplar.getId(), prestamo.getId());
         });
     }
 
-    Usuario usuario(String email) {
-        Usuario u = new Usuario();
-        u.setNombre("Prueba"); u.setEmail(email); u.setPasswordHash("hash");
-        return usuarios.save(u);
+    EstadoUsuario usuario(String email) {
+        return usuarios.estudiante();
     }
 
     void limpiar(Datos d) {
         new TransactionTemplate(manager).executeWithoutResult(s -> {
             jdbc.update("DELETE FROM prestamos WHERE ejemplar_id = ?", d.ejemplar()); ejemplares.deleteById(d.ejemplar());
-            libros.deleteById(d.libro()); usuarios.deleteById(d.usuario()); usuarios.deleteById(d.otro());
+            libros.deleteById(d.libro());
         });
     }
 

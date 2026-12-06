@@ -8,15 +8,18 @@ import com.biblioteca.backend.catalogo.LibroRepository;
 import com.biblioteca.backend.espera.EstadoSolicitudEspera;
 import com.biblioteca.backend.espera.SolicitudEspera;
 import com.biblioteca.backend.espera.SolicitudEsperaRepository;
-import com.biblioteca.backend.usuario.Usuario;
-import com.biblioteca.backend.usuario.UsuarioRepository;
+import com.biblioteca.backend.usuarios.EstadoUsuario;
+import com.biblioteca.backend.pruebas.TransaccionesSinBaseDeDatos;
+import com.biblioteca.backend.usuarios.ServicioNoDisponibleException;
+import com.biblioteca.backend.usuarios.UsuarioNoValidoException;
+import com.biblioteca.backend.usuarios.UsuariosRemotos;
+import java.util.Map;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -33,32 +36,34 @@ class PrestamoServiceUnitTests {
     private static final long PRESTAMO_ID = 4L;
 
     @Mock PrestamoRepository prestamos;
-    @Mock UsuarioRepository usuarios;
+    @Mock UsuariosRemotos usuarios;
     @Mock LibroRepository libros;
     @Mock EjemplarRepository ejemplares;
     @Mock SolicitudEsperaRepository solicitudes;
-    @InjectMocks PrestamoService servicio;
+    TransaccionesSinBaseDeDatos transacciones;
+    PrestamoService servicio;
 
-    private Usuario estudiante;
+    private EstadoUsuario estudiante;
     private Libro libro;
     private Ejemplar ejemplar;
     private Prestamo prestamo;
 
     @BeforeEach
     void prepararEntidades() {
-        estudiante = new Usuario();
-        ReflectionTestUtils.setField(estudiante, "id", USUARIO_ID);
+        transacciones = new TransaccionesSinBaseDeDatos();
+        servicio = new PrestamoService(prestamos, usuarios, libros, ejemplares, solicitudes, transacciones);
+        estudiante = new EstadoUsuario(USUARIO_ID, true, "STUDENT");
         libro = new Libro(null, "Libro", "Autor", null, null, null);
         ReflectionTestUtils.setField(libro, "id", LIBRO_ID);
         ejemplar = new Ejemplar(libro, "EJ-1");
         ReflectionTestUtils.setField(ejemplar, "id", EJEMPLAR_ID);
-        prestamo = new Prestamo(ejemplar, estudiante);
+        prestamo = new Prestamo(ejemplar, estudiante.id());
         ReflectionTestUtils.setField(prestamo, "id", PRESTAMO_ID);
     }
 
     @Test
     void prestaConCuatroPrestamosActivos() {
-        when(usuarios.findParaPrestamo(USUARIO_ID)).thenReturn(Optional.of(estudiante));
+        when(usuarios.estado(USUARIO_ID)).thenReturn(Optional.of(estudiante));
         when(prestamos.countByUsuarioIdAndEstado(USUARIO_ID, EstadoPrestamo.ACTIVO)).thenReturn(4L);
         when(libros.findParaPrestamo(LIBRO_ID)).thenReturn(Optional.of(libro));
         when(ejemplares.findPrestables(LIBRO_ID)).thenReturn(List.of(ejemplar));
@@ -68,7 +73,8 @@ class PrestamoServiceUnitTests {
 
         ArgumentCaptor<Prestamo> guardado = ArgumentCaptor.forClass(Prestamo.class);
         verify(prestamos).saveAndFlush(guardado.capture());
-        assertEquals(estudiante, guardado.getValue().getUsuario());
+        assertEquals(USUARIO_ID, guardado.getValue().getUsuarioId());
+        assertEquals(1, transacciones.confirmadas());
         assertEquals(ejemplar, guardado.getValue().getEjemplar());
         assertEquals(EstadoPrestamo.ACTIVO, respuesta.estado());
         assertEquals(LIBRO_ID, respuesta.libroId());
@@ -79,7 +85,7 @@ class PrestamoServiceUnitTests {
 
     @Test
     void rechazaConCincoPrestamosActivosSinGuardar() {
-        when(usuarios.findParaPrestamo(USUARIO_ID)).thenReturn(Optional.of(estudiante));
+        when(usuarios.estado(USUARIO_ID)).thenReturn(Optional.of(estudiante));
         when(prestamos.countByUsuarioIdAndEstado(USUARIO_ID, EstadoPrestamo.ACTIVO)).thenReturn(5L);
 
         assertThrows(LimitePrestamosException.class, () -> servicio.prestar(USUARIO_ID, LIBRO_ID));
@@ -89,7 +95,7 @@ class PrestamoServiceUnitTests {
 
     @Test
     void rechazaPrestamosVencidosSinGuardar() {
-        when(usuarios.findParaPrestamo(USUARIO_ID)).thenReturn(Optional.of(estudiante));
+        when(usuarios.estado(USUARIO_ID)).thenReturn(Optional.of(estudiante));
         when(prestamos.tienePrestamosVencidos(USUARIO_ID)).thenReturn(true);
 
         assertThrows(PrestamosVencidosException.class, () -> servicio.prestar(USUARIO_ID, LIBRO_ID));
@@ -99,12 +105,31 @@ class PrestamoServiceUnitTests {
 
     @Test
     void rechazaSiNoHayEjemplaresSinGuardar() {
-        when(usuarios.findParaPrestamo(USUARIO_ID)).thenReturn(Optional.of(estudiante));
+        when(usuarios.estado(USUARIO_ID)).thenReturn(Optional.of(estudiante));
         when(libros.findParaPrestamo(LIBRO_ID)).thenReturn(Optional.of(libro));
         when(ejemplares.findPrestables(LIBRO_ID)).thenReturn(List.of());
 
         assertThrows(SinEjemplaresDisponiblesException.class, () -> servicio.prestar(USUARIO_ID, LIBRO_ID));
         verify(prestamos, never()).saveAndFlush(any());
+        assertEquals(EstadoEjemplar.DISPONIBLE, ejemplar.getEstado());
+        assertEquals(1, transacciones.revertidas());
+    }
+
+    @Test
+    void usuarioDesconocidoEnUsuariosNoPuedePedirPrestado() {
+        when(usuarios.estado(USUARIO_ID)).thenReturn(Optional.empty());
+
+        assertThrows(UsuarioNoValidoException.class, () -> servicio.prestar(USUARIO_ID, LIBRO_ID));
+        verifyNoInteractions(prestamos, solicitudes, libros, ejemplares);
+    }
+
+    @Test
+    void siUsuariosNoRespondeNoSeAbreLaTransaccion() {
+        when(usuarios.estado(USUARIO_ID)).thenThrow(new ServicioNoDisponibleException("usuarios", null));
+
+        assertThrows(ServicioNoDisponibleException.class, () -> servicio.prestar(USUARIO_ID, LIBRO_ID));
+        verifyNoInteractions(prestamos, solicitudes, libros, ejemplares);
+        assertEquals(0, transacciones.confirmadas() + transacciones.revertidas());
         assertEquals(EstadoEjemplar.DISPONIBLE, ejemplar.getEstado());
     }
 
@@ -123,12 +148,13 @@ class PrestamoServiceUnitTests {
         assertEquals(EstadoEjemplar.DISPONIBLE, ejemplar.getEstado());
         verify(prestamos).flush();
         verify(prestamos, never()).saveAndFlush(any());
+        // Sin cola de espera no hace falta preguntar a Usuarios.
+        verifyNoInteractions(usuarios);
     }
 
     @Test
     void rechazaPrestamoInexistenteSinModificar() {
         ejemplar.prestar();
-        when(usuarios.findParaPrestamo(USUARIO_ID)).thenReturn(Optional.of(estudiante));
         when(prestamos.localizarPropio(PRESTAMO_ID, USUARIO_ID)).thenReturn(Optional.empty());
 
         assertThrows(PrestamoNoEncontradoException.class, () -> servicio.devolver(USUARIO_ID, PRESTAMO_ID));
@@ -140,8 +166,6 @@ class PrestamoServiceUnitTests {
     void rechazaPrestamoDeOtroEstudianteSinModificar() {
         ejemplar.prestar();
         long otroId = 9L;
-        Usuario otro = new Usuario();
-        when(usuarios.findParaPrestamo(otroId)).thenReturn(Optional.of(otro));
         when(prestamos.localizarPropio(PRESTAMO_ID, otroId)).thenReturn(Optional.empty());
 
         assertThrows(PrestamoNoEncontradoException.class, () -> servicio.devolver(otroId, PRESTAMO_ID));
@@ -176,13 +200,15 @@ class PrestamoServiceUnitTests {
     @Test
     void liberaEjemplarSiNingunEstudianteDeLaColaEsElegible() {
         prepararDevolucion(prestamo, ejemplar);
-        Usuario inactivo = new Usuario();
-        inactivo.setActivo(false);
-        ReflectionTestUtils.setField(inactivo, "id", 10L);
-        SolicitudEspera solicitud = new SolicitudEspera(libro, inactivo);
+        EstadoUsuario inactivo = new EstadoUsuario(10L, false, "STUDENT");
+        SolicitudEspera solicitud = new SolicitudEspera(libro, inactivo.id());
+        SolicitudEspera desconocido = new SolicitudEspera(libro, 12L);
+        SolicitudEspera bibliotecario = new SolicitudEspera(libro, 13L);
         when(solicitudes.findByLibroIdAndEstadoOrderByFechaSolicitudAscIdAsc(LIBRO_ID, EstadoSolicitudEspera.PENDIENTE))
-            .thenReturn(List.of(solicitud));
-        when(usuarios.findParaPrestamo(10L)).thenReturn(Optional.of(inactivo));
+            .thenReturn(List.of(solicitud, desconocido, bibliotecario));
+        // 12 no existe en Usuarios y 13 no es estudiante: ninguno es elegible.
+        when(usuarios.estados(List.of(10L, 12L, 13L))).thenReturn(
+            Map.of(10L, inactivo, 13L, new EstadoUsuario(13L, true, "LIBRARIAN")));
 
         servicio.devolver(USUARIO_ID, PRESTAMO_ID);
 
@@ -195,28 +221,39 @@ class PrestamoServiceUnitTests {
     @Test
     void devuelveYAsignaAlPrimerEstudianteElegibleTrasUnoBloqueado() {
         prepararDevolucion(prestamo, ejemplar);
-        Usuario bloqueado = new Usuario();
-        Usuario elegible = new Usuario();
-        ReflectionTestUtils.setField(bloqueado, "id", 10L);
-        ReflectionTestUtils.setField(elegible, "id", 11L);
-        SolicitudEspera primera = new SolicitudEspera(libro, bloqueado);
-        SolicitudEspera segunda = new SolicitudEspera(libro, elegible);
+        EstadoUsuario bloqueado = new EstadoUsuario(10L, true, "STUDENT");
+        EstadoUsuario elegible = new EstadoUsuario(11L, true, "STUDENT");
+        SolicitudEspera primera = new SolicitudEspera(libro, bloqueado.id());
+        SolicitudEspera segunda = new SolicitudEspera(libro, elegible.id());
         when(solicitudes.findByLibroIdAndEstadoOrderByFechaSolicitudAscIdAsc(LIBRO_ID, EstadoSolicitudEspera.PENDIENTE))
             .thenReturn(List.of(primera, segunda));
-        when(usuarios.findParaPrestamo(10L)).thenReturn(Optional.of(bloqueado));
-        when(usuarios.findParaPrestamo(11L)).thenReturn(Optional.of(elegible));
+        when(usuarios.estados(List.of(10L, 11L))).thenReturn(Map.of(10L, bloqueado, 11L, elegible));
         when(prestamos.tienePrestamosVencidos(10L)).thenReturn(true);
 
         servicio.devolver(USUARIO_ID, PRESTAMO_ID);
 
         ArgumentCaptor<Prestamo> nuevo = ArgumentCaptor.forClass(Prestamo.class);
         verify(prestamos).saveAndFlush(nuevo.capture());
-        assertEquals(elegible, nuevo.getValue().getUsuario());
+        assertEquals(11L, nuevo.getValue().getUsuarioId());
         assertEquals(ejemplar, nuevo.getValue().getEjemplar());
         assertEquals(EstadoPrestamo.DEVUELTO, prestamo.getEstado());
         assertEquals(EstadoEjemplar.PRESTADO, ejemplar.getEstado());
         assertEquals(EstadoSolicitudEspera.PENDIENTE, primera.getEstado());
         assertEquals(EstadoSolicitudEspera.ASIGNADA, segunda.getEstado());
+    }
+
+    @Test
+    void siUsuariosNoRespondeConColaLaDevolucionFallaParaRevertirse() {
+        prepararDevolucion(prestamo, ejemplar);
+        SolicitudEspera pendiente = new SolicitudEspera(libro, 10L);
+        when(solicitudes.findByLibroIdAndEstadoOrderByFechaSolicitudAscIdAsc(LIBRO_ID, EstadoSolicitudEspera.PENDIENTE))
+            .thenReturn(List.of(pendiente));
+        when(usuarios.estados(List.of(10L))).thenThrow(new ServicioNoDisponibleException("usuarios", null));
+
+        // La excepción sale del método @Transactional: Spring revierte la devolución (prueba de integración).
+        assertThrows(ServicioNoDisponibleException.class, () -> servicio.devolver(USUARIO_ID, PRESTAMO_ID));
+        verify(prestamos, never()).saveAndFlush(any());
+        assertEquals(EstadoSolicitudEspera.PENDIENTE, pendiente.getEstado());
     }
 
     private void prepararDevolucion(Prestamo propio, Ejemplar localizado) {
@@ -226,7 +263,6 @@ class PrestamoServiceUnitTests {
             public Long getLibroId() { return LIBRO_ID; }
             public Long getEjemplarId() { return EJEMPLAR_ID; }
         };
-        when(usuarios.findParaPrestamo(USUARIO_ID)).thenReturn(Optional.of(estudiante));
         when(prestamos.localizarPropio(PRESTAMO_ID, USUARIO_ID)).thenReturn(Optional.of(ubicacion));
         when(libros.findParaDevolucion(LIBRO_ID)).thenReturn(Optional.of(libro));
         when(ejemplares.findByIdAndLibroId(EJEMPLAR_ID, LIBRO_ID)).thenReturn(Optional.of(localizado));

@@ -1,61 +1,39 @@
-
 package com.biblioteca.backend.config;
 
+import com.biblioteca.comun.seguridad.SeguridadComun;
+import com.biblioteca.comun.seguridad.SeguridadProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
-import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
-import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.web.SecurityFilterChain;
-import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
-import org.springframework.security.web.context.SecurityContextRepository;
-import org.springframework.security.web.csrf.CsrfAuthenticationStrategy;
-import org.springframework.security.web.csrf.HttpSessionCsrfTokenRepository;
-import org.springframework.security.web.authentication.session.ChangeSessionIdAuthenticationStrategy;
-import org.springframework.security.web.authentication.session.CompositeSessionAuthenticationStrategy;
-import org.springframework.security.web.authentication.session.SessionAuthenticationStrategy;
-import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
-
-import java.util.List;
+import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
+import org.springframework.security.web.csrf.CsrfTokenRepository;
 
 @Configuration
 public class SecurityConfig {
 
     @Bean
-    public SecurityFilterChain securityFilterChain(HttpSecurity http)
-            throws Exception {
+    public SecurityFilterChain securityFilterChain(HttpSecurity http, SeguridadComun seguridadComun,
+            CsrfTokenRepository csrfTokenRepository) throws Exception {
+
+        // Sin sesión HTTP: autenticación con la cookie JWT y errores 401/403 en ProblemDetail
+        // (librería comun-seguridad). Este servicio ya no emite tokens: login, registro y
+        // /api/auth/** están en el servicio de Usuarios; aquí solo se valida el JWT (mismo JWT_SECRET).
+        seguridadComun.aplicar(http);
 
         http
-            // Configuración de la sesión
-            .securityContext(context -> context
-                .securityContextRepository(securityContextRepository()))
-
-            // Protección CSRF
-            .csrf(csrf -> csrf
-                .csrfTokenRepository(csrfTokenRepository())
-                .ignoringRequestMatchers(
-                    PathPatternRequestMatcher.withDefaults()
-                        .matcher(HttpMethod.POST, "/api/auth/register")
-                )
-            )
+            // Protección CSRF: token en la cookie XSRF-TOKEN que crea Usuarios (GET /api/auth/csrf)
+            // y cabecera X-CSRF-TOKEN. Se valida sin estado, comparando cabecera y cookie.
+            .csrf(csrf -> csrf.csrfTokenRepository(csrfTokenRepository))
 
             // Permisos de acceso a los endpoints
             .authorizeHttpRequests(auth -> auth
 
-                // Endpoints públicos de autenticación
-                .requestMatchers(
-                    HttpMethod.GET,
-                    "/api/health",
-                    "/api/auth/csrf"
-                ).permitAll()
-
-                .requestMatchers(
-                    HttpMethod.POST,
-                    "/api/auth/register",
-                    "/api/auth/login"
-                ).permitAll()
+                // Endpoints públicos: salud
+                .requestMatchers(HttpMethod.GET, "/api/health", "/actuator/health", "/actuator/health/**")
+                    .permitAll()
 
                 // Swagger UI y documentación OpenAPI
                 .requestMatchers(
@@ -110,53 +88,23 @@ public class SecurityConfig {
             .logout(AbstractHttpConfigurer::disable)
 
             // Desactivar almacenamiento automático de peticiones
-            .requestCache(AbstractHttpConfigurer::disable)
-
-            // Respuestas de error HTTP
-            .exceptionHandling(errors -> errors
-
-                // 401: usuario no autenticado
-                .authenticationEntryPoint((request, response, exception) -> {
-                    response.setStatus(401);
-                    response.setContentType("application/json;charset=UTF-8");
-                    response.getWriter().write(
-                        "{\"message\":\"Autenticación requerida.\"}"
-                    );
-                })
-
-                // 403: usuario sin permisos
-                .accessDeniedHandler((request, response, exception) -> {
-                    response.setStatus(403);
-                    response.setContentType("application/json;charset=UTF-8");
-                    response.getWriter().write(
-                        "{\"message\":\"Acceso denegado.\"}"
-                    );
-                })
-            );
+            .requestCache(AbstractHttpConfigurer::disable);
 
         return http.build();
     }
 
+    /**
+     * Token CSRF en la cookie XSRF-TOKEN, con el mismo nombre, ruta y cabecera que en el servicio de
+     * Usuarios (el frontend lo obtiene de GET /api/auth/csrf a través del Gateway).
+     */
     @Bean
-    public PasswordEncoder passwordEncoder() {
-        return new BCryptPasswordEncoder();
-    }
-
-    @Bean
-    public SecurityContextRepository securityContextRepository() {
-        return new HttpSessionSecurityContextRepository();
-    }
-
-    @Bean
-    public HttpSessionCsrfTokenRepository csrfTokenRepository() {
-        return new HttpSessionCsrfTokenRepository();
-    }
-
-    @Bean
-    public SessionAuthenticationStrategy sessionAuthenticationStrategy() {
-        return new CompositeSessionAuthenticationStrategy(List.of(
-            new ChangeSessionIdAuthenticationStrategy(),
-            new CsrfAuthenticationStrategy(csrfTokenRepository())
-        ));
+    public CookieCsrfTokenRepository csrfTokenRepository(SeguridadProperties seguridad) {
+        CookieCsrfTokenRepository repositorio = new CookieCsrfTokenRepository();
+        repositorio.setHeaderName("X-CSRF-TOKEN");
+        repositorio.setCookiePath("/");
+        repositorio.setCookieCustomizer(cookie -> cookie
+            .sameSite("Lax")
+            .secure(seguridad.getJwt().isCookieSecure()));
+        return repositorio;
     }
 }

@@ -1,14 +1,13 @@
 package com.biblioteca.backend.prestamo;
 
 import com.biblioteca.backend.BackendApplication;
-import com.biblioteca.backend.auth.LibraryUserDetails;
 import com.biblioteca.backend.catalogo.Ejemplar;
 import com.biblioteca.backend.catalogo.EjemplarRepository;
 import com.biblioteca.backend.catalogo.EstadoEjemplar;
 import com.biblioteca.backend.catalogo.Libro;
 import com.biblioteca.backend.catalogo.LibroRepository;
-import com.biblioteca.backend.usuario.Usuario;
-import com.biblioteca.backend.usuario.UsuarioRepository;
+import com.biblioteca.backend.usuarios.EstadoUsuario;
+import com.biblioteca.backend.usuarios.UsuariosFalsos;
 import com.jayway.jsonpath.JsonPath;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -25,8 +24,8 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.mock.web.MockHttpSession;
-import org.springframework.security.crypto.password.PasswordEncoder;
+import jakarta.servlet.http.Cookie;
+import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
@@ -54,21 +53,16 @@ class PrestamoIntegrationTests {
     @Autowired private PrestamoRepository prestamos;
     @Autowired private LibroRepository libros;
     @Autowired private EjemplarRepository ejemplares;
-    @Autowired private UsuarioRepository usuarios;
+    @Autowired private UsuariosFalsos usuarios;
     @Autowired private JdbcTemplate jdbc;
     @Autowired private PlatformTransactionManager transactionManager;
-    @Autowired private PasswordEncoder passwords;
     @Autowired private jakarta.persistence.EntityManager entityManager;
     @Autowired private jakarta.persistence.EntityManagerFactory entityManagerFactory;
 
     // --- Datos de prueba ---
 
-    private Usuario estudiante(String email) {
-        Usuario usuario = new Usuario();
-        usuario.setNombre("Estudiante de prueba");
-        usuario.setEmail(email);
-        usuario.setPasswordHash("hash-de-prueba");
-        return usuarios.saveAndFlush(usuario);
+    private EstadoUsuario estudiante(String email) {
+        return usuarios.estudiante();
     }
 
     /** Crea un libro con un ejemplar DISPONIBLE por cada código. */
@@ -84,19 +78,19 @@ class PrestamoIntegrationTests {
         return jdbc.queryForObject("SELECT estado FROM ejemplares WHERE codigo = ?", String.class, codigo);
     }
 
-    private long activos(Usuario usuario) {
-        return prestamos.countByUsuarioIdAndEstado(usuario.getId(), EstadoPrestamo.ACTIVO);
+    private long activos(EstadoUsuario usuario) {
+        return prestamos.countByUsuarioIdAndEstado(usuario.id(), EstadoPrestamo.ACTIVO);
     }
 
     // --- Peticiones ---
 
-    private ResultActions pedirConCuerpo(Usuario estudiante, String cuerpo) throws Exception {
+    private ResultActions pedirConCuerpo(EstadoUsuario estudiante, String cuerpo) throws Exception {
         return mvc.perform(post("/api/prestamos")
-            .with(user(new LibraryUserDetails(estudiante))).with(csrf())
+            .cookie(usuarios.sesion(estudiante)).with(csrf())
             .contentType(MediaType.APPLICATION_JSON).content(cuerpo));
     }
 
-    private ResultActions pedir(Usuario estudiante, long libroId) throws Exception {
+    private ResultActions pedir(EstadoUsuario estudiante, long libroId) throws Exception {
         return pedirConCuerpo(estudiante, "{\"libroId\": " + libroId + "}");
     }
 
@@ -104,7 +98,7 @@ class PrestamoIntegrationTests {
 
     @Test
     void unEstudiantePideUnLibroYSeLePrestaUnEjemplarLibre() throws Exception {
-        Usuario ana = estudiante("prestamos-ana@example.com");
+        EstadoUsuario ana = estudiante("prestamos-ana@example.com");
         Libro libro = libro("Zzprestamos Libro", "EJ-PR-1", "EJ-PR-2");
 
         String respuesta = pedir(ana, libro.getId())
@@ -155,7 +149,7 @@ class PrestamoIntegrationTests {
 
     @Test
     void permiteCincoPrestamosYRechazaElSexto() throws Exception {
-        Usuario ana = estudiante("prestamos-ana@example.com");
+        EstadoUsuario ana = estudiante("prestamos-ana@example.com");
         for (int i = 1; i <= 5; i++) {
             pedir(ana, libro("Zzprestamos Limite " + i, "EJ-PR-L" + i).getId())
                 .andExpect(status().isCreated());
@@ -173,7 +167,7 @@ class PrestamoIntegrationTests {
 
     @Test
     void unPrestamoVencidoBloqueaYAlDevolverloSeDesbloquea() throws Exception {
-        Usuario ana = estudiante("prestamos-ana@example.com");
+        EstadoUsuario ana = estudiante("prestamos-ana@example.com");
         libro("Zzprestamos Vencido", "EJ-PR-VENCIDO");
         Libro nuevo = libro("Zzprestamos Nuevo", "EJ-PR-NUEVO");
         long ejemplarVencido = ejemplares.findByCodigo("EJ-PR-VENCIDO").orElseThrow().getId();
@@ -181,7 +175,7 @@ class PrestamoIntegrationTests {
         jdbc.update("""
             INSERT INTO prestamos (ejemplar_id, usuario_id, fecha_prestamo, fecha_vencimiento, estado)
             VALUES (?, ?, ?, ?, 'ACTIVO')
-            """, ejemplarVencido, ana.getId(), ahora.minusDays(40), ahora.minusDays(10));
+            """, ejemplarVencido, ana.id(), ahora.minusDays(40), ahora.minusDays(10));
 
         pedir(ana, nuevo.getId())
             .andExpect(status().isConflict())
@@ -198,7 +192,7 @@ class PrestamoIntegrationTests {
 
     @Test
     void unLibroInexistenteORetiradoDevuelve404() throws Exception {
-        Usuario ana = estudiante("prestamos-ana@example.com");
+        EstadoUsuario ana = estudiante("prestamos-ana@example.com");
         Libro retirado = libro("Zzprestamos Retirado", "EJ-PR-LIBRO-RETIRADO");
         retirado.retirar();
         libros.flush();
@@ -213,7 +207,7 @@ class PrestamoIntegrationTests {
 
     @Test
     void losDatosNoValidosDevuelven400() throws Exception {
-        Usuario ana = estudiante("prestamos-ana@example.com");
+        EstadoUsuario ana = estudiante("prestamos-ana@example.com");
 
         pedirConCuerpo(ana, "{}")
             .andExpect(status().isBadRequest())
@@ -237,10 +231,10 @@ class PrestamoIntegrationTests {
 
     @Test
     void sinTokenCsrfDevuelve403() throws Exception {
-        Usuario ana = estudiante("prestamos-ana@example.com");
+        EstadoUsuario ana = estudiante("prestamos-ana@example.com");
         Libro libro = libro("Zzprestamos Csrf", "EJ-PR-CSRF");
 
-        mvc.perform(post("/api/prestamos").with(user(new LibraryUserDetails(ana)))
+        mvc.perform(post("/api/prestamos").cookie(usuarios.sesion(ana))
                 .contentType(MediaType.APPLICATION_JSON).content("{\"libroId\": " + libro.getId() + "}"))
             .andExpect(status().isForbidden());
         assertEquals(0, activos(ana));
@@ -277,8 +271,8 @@ class PrestamoIntegrationTests {
     void dosEstudiantesALaVezPorElUltimoEjemplarSoloUnoLoConsigue() throws Exception {
         var transaccion = new TransactionTemplate(transactionManager);
         long[] ids = transaccion.execute(estado -> new long[] {
-            estudiante("concurrencia-ana@example.com").getId(),
-            estudiante("concurrencia-luis@example.com").getId(),
+            estudiante("concurrencia-ana@example.com").id(),
+            estudiante("concurrencia-luis@example.com").id(),
             libro("Zzprestamos Concurrencia", "EJ-PR-CONCURRENCIA").getId()
         });
         long libroId = ids[2];
@@ -304,7 +298,6 @@ class PrestamoIntegrationTests {
             jdbc.update("DELETE FROM prestamos WHERE ejemplar_id IN (SELECT id FROM ejemplares WHERE libro_id = ?)", libroId);
             jdbc.update("DELETE FROM ejemplares WHERE libro_id = ?", libroId);
             jdbc.update("DELETE FROM libros WHERE id = ?", libroId);
-            jdbc.update("DELETE FROM usuarios WHERE id IN (?, ?)", ids[0], ids[1]);
         }
     }
 
@@ -342,18 +335,18 @@ class PrestamoIntegrationTests {
 
     @Test
     void devolverUsaLaIdentidadDeSesionYConservaElHistorial() throws Exception {
-        Usuario propietario = estudiante("devolucion-propietario@example.com");
-        Usuario otro = estudiante("devolucion-otro@example.com");
+        EstadoUsuario propietario = estudiante("devolucion-propietario@example.com");
+        EstadoUsuario otro = estudiante("devolucion-otro@example.com");
         Libro libro = libro("Devolución API", "EJ-DEV-API");
-        PrestamoResponse creado = prestamoService.prestar(propietario.getId(), libro.getId());
+        PrestamoResponse creado = prestamoService.prestar(propietario.id(), libro.getId());
         String ruta = "/api/prestamos/" + creado.id() + "/devolucion";
 
-        mvc.perform(post(ruta).with(user(new LibraryUserDetails(otro))).with(csrf()))
+        mvc.perform(post(ruta).cookie(usuarios.sesion(otro)).with(csrf()))
             .andExpect(status().isNotFound()).andExpect(jsonPath("$.codigo").value("PRESTAMO_NO_ENCONTRADO"));
         mvc.perform(post("/api/prestamos/999999999/devolucion")
-            .with(user(new LibraryUserDetails(propietario))).with(csrf()))
+            .cookie(usuarios.sesion(propietario)).with(csrf()))
             .andExpect(status().isNotFound()).andExpect(jsonPath("$.codigo").value("PRESTAMO_NO_ENCONTRADO"));
-        mvc.perform(post(ruta).with(user(new LibraryUserDetails(propietario))).with(csrf()))
+        mvc.perform(post(ruta).cookie(usuarios.sesion(propietario)).with(csrf()))
             .andExpect(status().isOk()).andExpect(jsonPath("$.id").value(creado.id()))
             .andExpect(jsonPath("$.estado").value("DEVUELTO"))
             .andExpect(jsonPath("$.fechaDevolucion").isNotEmpty());
@@ -361,7 +354,7 @@ class PrestamoIntegrationTests {
         assertEquals("DISPONIBLE", estadoEjemplar("EJ-DEV-API"));
         catalogo("Devolución API", "DISPONIBLES").andExpect(jsonPath("$.totalElements").value(1));
         assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM prestamos WHERE id = ? AND estado = 'DEVUELTO' AND fecha_devolucion IS NOT NULL", Integer.class, creado.id()));
-        mvc.perform(post(ruta).with(user(new LibraryUserDetails(propietario))).with(csrf()))
+        mvc.perform(post(ruta).cookie(usuarios.sesion(propietario)).with(csrf()))
             .andExpect(status().isConflict()).andExpect(jsonPath("$.codigo").value("PRESTAMO_YA_DEVUELTO"));
     }
 
@@ -389,37 +382,37 @@ class PrestamoIntegrationTests {
     }
 
     @Test
-    void devolucionUtilizaSesionRealDeLogin() throws Exception {
-        Usuario propietario = estudiante("devolucion-sesion@example.com");
-        propietario.setPasswordHash(passwords.encode("ClavePrueba123!"));
-        usuarios.saveAndFlush(propietario);
+    // Contexto nuevo: with(csrf()) de otras pruebas sustituye el repositorio CSRF real del contexto compartido.
+    @DirtiesContext(methodMode = DirtiesContext.MethodMode.BEFORE_METHOD)
+    void devolucionAceptaElJwtYElCsrfCreadosPorUsuarios() throws Exception {
+        EstadoUsuario propietario = estudiante("devolucion-sesion@example.com");
         Libro libro = libro("Devolución sesión", "EJ-DEV-SESION");
-        PrestamoResponse creado = prestamoService.prestar(propietario.getId(), libro.getId());
-        var csrfInicial = mvc.perform(get("/api/auth/csrf")).andExpect(status().isOk()).andReturn();
-        MockHttpSession sesion = (MockHttpSession) csrfInicial.getRequest().getSession(false);
-        String token = JsonPath.read(csrfInicial.getResponse().getContentAsString(), "$.token");
-        mvc.perform(post("/api/auth/login").session(sesion).header("X-CSRF-TOKEN", token)
-            .contentType(MediaType.APPLICATION_JSON)
-            .content("{\"email\":\"devolucion-sesion@example.com\",\"password\":\"ClavePrueba123!\"}"))
-            .andExpect(status().isOk());
-        var nuevoCsrf = mvc.perform(get("/api/auth/csrf").session(sesion)).andExpect(status().isOk()).andReturn();
-        String tokenAutenticado = JsonPath.read(nuevoCsrf.getResponse().getContentAsString(), "$.token");
-        mvc.perform(post("/api/prestamos/" + creado.id() + "/devolucion").session(sesion)
-            .header("X-CSRF-TOKEN", tokenAutenticado))
+        PrestamoResponse creado = prestamoService.prestar(propietario.id(), libro.getId());
+        // Cookie JWT como la del login de Usuarios y CSRF como el de GET /api/auth/csrf de Usuarios.
+        Cookie jwt = usuarios.sesion(propietario);
+        var csrf = com.biblioteca.backend.usuarios.CsrfComoUsuarios.generar();
+        mvc.perform(post("/api/prestamos/" + creado.id() + "/devolucion").cookie(jwt)
+            .header("X-CSRF-TOKEN", csrf.cabecera()))
+            .andExpect(status().isForbidden());
+        mvc.perform(post("/api/prestamos/" + creado.id() + "/devolucion").cookie(jwt, csrf.cookie())
+            .header("X-CSRF-TOKEN", "otro-token"))
+            .andExpect(status().isForbidden());
+        mvc.perform(post("/api/prestamos/" + creado.id() + "/devolucion").cookie(jwt, csrf.cookie())
+            .header("X-CSRF-TOKEN", csrf.cabecera()))
             .andExpect(status().isOk()).andExpect(jsonPath("$.estado").value("DEVUELTO"));
     }
 
     @Test
     void misPrestamosSeparaOrdenaYNoExponeDatosAjenos() throws Exception {
-        Usuario ana = estudiante("mis-prestamos-ana@example.com");
-        Usuario luis = estudiante("mis-prestamos-luis@example.com");
-        Usuario vacio = estudiante("mis-prestamos-vacio@example.com");
+        EstadoUsuario ana = estudiante("mis-prestamos-ana@example.com");
+        EstadoUsuario luis = estudiante("mis-prestamos-luis@example.com");
+        EstadoUsuario vacio = estudiante("mis-prestamos-vacio@example.com");
         Libro libro = libro("Libro propio", "EJ-MIOS-1", "EJ-MIOS-2", "EJ-MIOS-3", "EJ-MIOS-4", "EJ-MIOS-5", "EJ-MIOS-6");
         Libro retirado = libro("Historial retirado", "EJ-MIOS-RET");
         long[] ids = new long[7];
         String[] codigos = {"EJ-MIOS-1", "EJ-MIOS-2", "EJ-MIOS-3", "EJ-MIOS-4", "EJ-MIOS-5", "EJ-MIOS-RET", "EJ-MIOS-6"};
         for (int i = 0; i < codigos.length; i++) {
-            ids[i] = prestamos.saveAndFlush(new Prestamo(ejemplares.findByCodigo(codigos[i]).orElseThrow(), i == 4 ? luis : ana)).getId();
+            ids[i] = prestamos.saveAndFlush(new Prestamo(ejemplares.findByCodigo(codigos[i]).orElseThrow(), i == 4 ? luis.id() : ana.id())).getId();
         }
         LocalDateTime inicio = LocalDateTime.of(2026, 1, 1, 12, 0);
         jdbc.update("UPDATE prestamos SET fecha_prestamo = ?, fecha_vencimiento = ? WHERE id IN (?, ?, ?)",
@@ -432,8 +425,8 @@ class PrestamoIntegrationTests {
             inicio, inicio.plusDays(30), inicio.plusDays(20), ids[6]);
         retirado.retirar(); libros.flush(); entityManager.clear();
 
-        mvc.perform(get("/api/prestamos/mios").param("usuarioId", luis.getId().toString())
-                .with(user(new LibraryUserDetails(ana))))
+        mvc.perform(get("/api/prestamos/mios").param("usuarioId", String.valueOf(luis.id()))
+                .cookie(usuarios.sesion(ana)))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.activos.length()").value(3))
             .andExpect(jsonPath("$.activos[0].id").value(ids[2]))
@@ -452,10 +445,10 @@ class PrestamoIntegrationTests {
             .andExpect(jsonPath("$.historial[2].titulo").value("Historial retirado"))
             .andExpect(jsonPath("$.historial[2].fechaDevolucion").isNotEmpty())
             .andExpect(jsonPath("$.historial[2].estado").value("DEVUELTO"));
-        mvc.perform(get("/api/prestamos/mios").with(user(new LibraryUserDetails(luis))))
+        mvc.perform(get("/api/prestamos/mios").cookie(usuarios.sesion(luis)))
             .andExpect(status().isOk()).andExpect(jsonPath("$.activos.length()").value(1))
             .andExpect(jsonPath("$.activos[0].id").value(ids[4])).andExpect(jsonPath("$.historial.length()").value(0));
-        mvc.perform(get("/api/prestamos/mios").with(user(new LibraryUserDetails(vacio))))
+        mvc.perform(get("/api/prestamos/mios").cookie(usuarios.sesion(vacio)))
             .andExpect(status().isOk()).andExpect(jsonPath("$.activos.length()").value(0))
             .andExpect(jsonPath("$.historial.length()").value(0));
     }
@@ -472,16 +465,16 @@ class PrestamoIntegrationTests {
 
     @Test
     void consultaDeVariosPrestamosUsaUnaSolaSentencia() {
-        Usuario ana = estudiante("mis-prestamos-consultas@example.com");
+        EstadoUsuario ana = estudiante("mis-prestamos-consultas@example.com");
         libro("Libro N1 A", "EJ-N1-A"); libro("Libro N1 B", "EJ-N1-B");
-        prestamos.saveAndFlush(new Prestamo(ejemplares.findByCodigo("EJ-N1-A").orElseThrow(), ana));
-        prestamos.saveAndFlush(new Prestamo(ejemplares.findByCodigo("EJ-N1-B").orElseThrow(), ana));
+        prestamos.saveAndFlush(new Prestamo(ejemplares.findByCodigo("EJ-N1-A").orElseThrow(), ana.id()));
+        prestamos.saveAndFlush(new Prestamo(ejemplares.findByCodigo("EJ-N1-B").orElseThrow(), ana.id()));
         entityManager.flush(); entityManager.clear();
         var stats = entityManagerFactory.unwrap(org.hibernate.SessionFactory.class).getStatistics();
         boolean habilitada = stats.isStatisticsEnabled();
         try {
             stats.setStatisticsEnabled(true); stats.clear();
-            assertEquals(2, prestamoService.misPrestamos(ana.getId()).activos().size());
+            assertEquals(2, prestamoService.misPrestamos(ana.id()).activos().size());
             assertEquals(1, stats.getPrepareStatementCount());
         } finally { stats.setStatisticsEnabled(habilitada); }
     }

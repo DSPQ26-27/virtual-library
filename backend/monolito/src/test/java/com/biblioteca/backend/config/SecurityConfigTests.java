@@ -1,5 +1,6 @@
 package com.biblioteca.backend.config;
 
+import com.biblioteca.comun.seguridad.SeguridadComunAutoConfiguration;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -8,7 +9,9 @@ import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.test.context.TestComponent;
 import org.springframework.context.annotation.Import;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
+import org.springframework.boot.autoconfigure.ImportAutoConfiguration;
 import org.springframework.test.context.ContextConfiguration;
+import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.junit.jupiter.SpringExtension;
 import org.springframework.test.context.web.WebAppConfiguration;
 import org.springframework.test.web.servlet.MockMvc;
@@ -26,10 +29,12 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @ExtendWith(SpringExtension.class)
 @WebAppConfiguration
 @ContextConfiguration(classes = SecurityConfigTests.TestConfig.class)
+@TestPropertySource(properties = "seguridad.jwt.secret=secreto-jwt-de-pruebas-solo-para-tests-0123456789")
 class SecurityConfigTests {
     @TestConfiguration
     @EnableWebMvc
     @EnableWebSecurity
+    @ImportAutoConfiguration(SeguridadComunAutoConfiguration.class)
     @Import({SecurityConfig.class, TestEndpoints.class})
     static class TestConfig {}
 
@@ -37,9 +42,8 @@ class SecurityConfigTests {
     @RestController
     @TestComponent
     static class TestEndpoints {
-        @RequestMapping({"/api/health", "/api/auth/csrf", "/api/auth/register",
-            "/api/auth/login", "/api/auth/logout", "/api/auth/me",
-            "/api/libros", "/api/admin/users"})
+        @RequestMapping({"/api/health", "/actuator/health", "/api/auth/csrf", "/api/auth/login",
+            "/api/libros", "/api/admin/users", "/api/espera", "/api/prestamos"})
         String endpoint() { return "ok"; }
     }
 
@@ -53,31 +57,45 @@ class SecurityConfigTests {
     }
 
     @Test
-    void publicEndpointsAndRegistrationDoNotRequireSession() throws Exception {
-        mvc.perform(get("/api/health")).andExpect(status().isOk());
-        mvc.perform(get("/api/auth/csrf")).andExpect(status().isOk());
-        mvc.perform(post("/api/auth/register")).andExpect(status().isOk());
+    void healthIsPublicAndStateless() throws Exception {
+        var salud = mvc.perform(get("/api/health")).andExpect(status().isOk()).andReturn();
+        mvc.perform(get("/actuator/health")).andExpect(status().isOk());
+        org.junit.jupiter.api.Assertions.assertNull(salud.getRequest().getSession(false),
+            "La configuración es sin estado: no se crea sesión HTTP");
+    }
+
+    @Test
+    void authEndpointsAreNotServedHereAnymore() throws Exception {
+        // Login, registro y CSRF son del servicio de Usuarios: aquí ya no son públicos.
+        mvc.perform(get("/api/auth/csrf")).andExpect(status().isUnauthorized());
+        mvc.perform(post("/api/auth/login").with(csrf())).andExpect(status().isUnauthorized());
     }
 
     @Test
     void anonymousProtectedRequestsReturnJsonWithoutRedirect() throws Exception {
-        for (String path : new String[]{"/api/libros", "/api/auth/me", "/api/admin/users"}) {
+        for (String path : new String[]{"/api/libros", "/api/admin/users", "/api/espera"}) {
             mvc.perform(get(path)).andExpect(status().isUnauthorized())
-                .andExpect(content().contentTypeCompatibleWith("application/json"))
+                .andExpect(content().contentTypeCompatibleWith("application/problem+json"))
+                .andExpect(jsonPath("$.codigo").value("NO_AUTENTICADO"))
+                .andExpect(jsonPath("$.message").value("Autenticación requerida."))
                 .andExpect(header().doesNotExist("Location"));
         }
     }
 
     @Test
-    void loginAndLogoutRequireValidCsrf() throws Exception {
-        for (String path : new String[]{"/api/auth/login", "/api/auth/logout"}) {
-            mvc.perform(post(path)).andExpect(status().isForbidden());
-            mvc.perform(post(path).with(csrf().useInvalidToken()))
+    void studentWritesRequireValidCsrf() throws Exception {
+        for (String path : new String[]{"/api/prestamos", "/api/espera"}) {
+            mvc.perform(post(path).with(user("student").roles("STUDENT"))).andExpect(status().isForbidden());
+            mvc.perform(post(path).with(user("student").roles("STUDENT")).with(csrf().useInvalidToken()))
                 .andExpect(status().isForbidden());
+            mvc.perform(post(path).with(user("student").roles("STUDENT")).with(csrf()))
+                .andExpect(status().isOk());
         }
-        mvc.perform(post("/api/auth/login").with(csrf())).andExpect(status().isOk());
-        mvc.perform(post("/api/auth/logout").with(user("student").roles("STUDENT"))
-            .with(csrf())).andExpect(status().isOk());
+    }
+
+    @Test
+    void internalApiNeedsInternalToken() throws Exception {
+        mvc.perform(get("/internal/cualquier-cosa")).andExpect(status().isUnauthorized());
     }
 
     @Test
@@ -107,7 +125,9 @@ class SecurityConfigTests {
         for (String role : new String[]{"STUDENT", "LIBRARIAN"}) {
             mvc.perform(get("/api/admin/users").with(user("reader").roles(role)))
                 .andExpect(status().isForbidden())
-                .andExpect(content().contentTypeCompatibleWith("application/json"));
+                .andExpect(content().contentTypeCompatibleWith("application/problem+json"))
+                .andExpect(jsonPath("$.codigo").value("ACCESO_DENEGADO"))
+                .andExpect(jsonPath("$.message").value("Acceso denegado."));
         }
         mvc.perform(get("/api/admin/users").with(user("admin").roles("ADMIN")))
             .andExpect(status().isOk());

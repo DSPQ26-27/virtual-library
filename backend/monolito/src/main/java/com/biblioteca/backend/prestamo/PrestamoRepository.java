@@ -17,7 +17,7 @@ public interface PrestamoRepository extends JpaRepository<Prestamo, Long> {
         SELECT new com.biblioteca.backend.prestamo.PrestamoListadoResponse(
             p.id, l.id, l.titulo, p.fechaPrestamo, p.fechaVencimiento, p.fechaDevolucion, p.estado, p.numeroRenovaciones)
         FROM Prestamo p JOIN p.ejemplar e JOIN e.libro l
-        WHERE p.usuario.id = :usuarioId
+        WHERE p.usuarioId = :usuarioId
         """)
     List<PrestamoListadoResponse> listarPropios(@Param("usuarioId") Long usuarioId);
 
@@ -26,12 +26,12 @@ public interface PrestamoRepository extends JpaRepository<Prestamo, Long> {
         Long getEjemplarId();
     }
 
-    @Query("SELECT p.ejemplar.libro.id AS libroId, p.ejemplar.id AS ejemplarId FROM Prestamo p WHERE p.id = :id AND p.usuario.id = :usuarioId")
+    @Query("SELECT p.ejemplar.libro.id AS libroId, p.ejemplar.id AS ejemplarId FROM Prestamo p WHERE p.id = :id AND p.usuarioId = :usuarioId")
     Optional<UbicacionPrestamo> localizarPropio(@Param("id") Long id, @Param("usuarioId") Long usuarioId);
 
-    /** Para devolver o renovar: adquirir antes el bloqueo de usuario y de libro. */
+    /** Para devolver o renovar: adquirir antes el bloqueo global y el del libro. */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("SELECT p FROM Prestamo p WHERE p.id = :id AND p.usuario.id = :usuarioId")
+    @Query("SELECT p FROM Prestamo p WHERE p.id = :id AND p.usuarioId = :usuarioId")
     Optional<Prestamo> findPropioParaActualizar(@Param("id") Long id, @Param("usuarioId") Long usuarioId);
 
     @Query("SELECT COUNT(p) > 0 FROM Prestamo p WHERE p.ejemplar.id = :ejemplarId AND p.estado = com.biblioteca.backend.prestamo.EstadoPrestamo.ACTIVO")

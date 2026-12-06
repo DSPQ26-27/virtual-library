@@ -3,8 +3,8 @@ package com.biblioteca.backend.prestamo;
 import com.biblioteca.backend.BackendApplication;
 import com.biblioteca.backend.catalogo.Ejemplar;
 import com.biblioteca.backend.catalogo.EjemplarRepository;
-import com.biblioteca.backend.usuario.Usuario;
-import com.biblioteca.backend.usuario.UsuarioRepository;
+import com.biblioteca.backend.usuarios.EstadoUsuario;
+import com.biblioteca.backend.usuarios.UsuariosFalsos;
 import jakarta.persistence.EntityManager;
 import java.time.LocalDateTime;
 import org.junit.jupiter.api.Test;
@@ -27,16 +27,12 @@ class PrestamoPersistenceTests {
 
     @Autowired private PrestamoRepository prestamos;
     @Autowired private EjemplarRepository ejemplares;
-    @Autowired private UsuarioRepository usuarios;
+    @Autowired private UsuariosFalsos usuarios;
     @Autowired private EntityManager entityManager;
     @Autowired private JdbcTemplate jdbc;
 
-    private Usuario estudiante(String email) {
-        Usuario usuario = new Usuario();
-        usuario.setNombre("Estudiante de prueba");
-        usuario.setEmail(email);
-        usuario.setPasswordHash("hash-de-prueba");
-        return usuarios.saveAndFlush(usuario);
+    private EstadoUsuario estudiante(String email) {
+        return usuarios.estudiante();
     }
 
     private Ejemplar ejemplar(String codigo) {
@@ -50,8 +46,8 @@ class PrestamoPersistenceTests {
         return prestamos.findById(prestamo.getId()).orElseThrow();
     }
 
-    private long contar(Usuario usuario, EstadoPrestamo estado) {
-        return prestamos.countByUsuarioIdAndEstado(usuario.getId(), estado);
+    private long contar(EstadoUsuario usuario, EstadoPrestamo estado) {
+        return prestamos.countByUsuarioIdAndEstado(usuario.id(), estado);
     }
 
     /** Inserta con SQL directo, sin pasar por la clase Prestamo, para probar las reglas de la tabla. */
@@ -66,7 +62,7 @@ class PrestamoPersistenceTests {
 
     @Test
     void unPrestamoNuevoEstaActivoYVenceA30Dias() {
-        Prestamo prestamo = prestamos.save(new Prestamo(ejemplar("EJ-0001"), estudiante("prestamo-nuevo@example.com")));
+        Prestamo prestamo = prestamos.save(new Prestamo(ejemplar("EJ-0001"), estudiante("prestamo-nuevo@example.com").id()));
 
         Prestamo guardado = releer(prestamo);
 
@@ -75,13 +71,13 @@ class PrestamoPersistenceTests {
         assertNull(guardado.getFechaDevolucion());
         assertEquals(guardado.getFechaPrestamo().plusDays(30), guardado.getFechaVencimiento());
         assertEquals("EJ-0001", guardado.getEjemplar().getCodigo());
-        assertEquals("prestamo-nuevo@example.com", guardado.getUsuario().getEmail());
+        assertNotNull(guardado.getUsuarioId());
     }
 
     @Test
     void devolverCierraElPrestamoYLoConservaEnElHistorial() {
         Prestamo prestamo = releer(prestamos.save(
-            new Prestamo(ejemplar("EJ-0001"), estudiante("prestamo-devuelto@example.com"))));
+            new Prestamo(ejemplar("EJ-0001"), estudiante("prestamo-devuelto@example.com").id())));
         long total = prestamos.count();
 
         prestamo.devolver();
@@ -99,28 +95,28 @@ class PrestamoPersistenceTests {
 
     @Test
     void consultaParaDevolucionSoloEncuentraElPrestamoDelPropietario() {
-        Usuario propietario = estudiante("propietario-devolucion@example.com");
-        Usuario otro = estudiante("otro-devolucion@example.com");
-        Prestamo prestamo = prestamos.saveAndFlush(new Prestamo(ejemplar("EJ-0001"), propietario));
+        EstadoUsuario propietario = estudiante("propietario-devolucion@example.com");
+        EstadoUsuario otro = estudiante("otro-devolucion@example.com");
+        Prestamo prestamo = prestamos.saveAndFlush(new Prestamo(ejemplar("EJ-0001"), propietario.id()));
         entityManager.clear();
 
-        assertTrue(prestamos.findPropioParaActualizar(prestamo.getId(), otro.getId()).isEmpty());
-        Prestamo bloqueado = prestamos.findPropioParaActualizar(prestamo.getId(), propietario.getId()).orElseThrow();
+        assertTrue(prestamos.findPropioParaActualizar(prestamo.getId(), otro.id()).isEmpty());
+        Prestamo bloqueado = prestamos.findPropioParaActualizar(prestamo.getId(), propietario.id()).orElseThrow();
         assertEquals(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE, entityManager.getLockMode(bloqueado));
         bloqueado.devolver();
         assertEquals(EstadoPrestamo.DEVUELTO, releer(bloqueado).getEstado());
-        assertTrue(prestamos.findPropioParaActualizar(-1L, propietario.getId()).isEmpty());
+        assertTrue(prestamos.findPropioParaActualizar(-1L, propietario.id()).isEmpty());
     }
 
     @Test
     void cuentaLosPrestamosActivosDeCadaUsuario() {
-        Usuario ana = estudiante("prestamo-ana@example.com");
-        Usuario luis = estudiante("prestamo-luis@example.com");
-        Prestamo anterior = prestamos.save(new Prestamo(ejemplar("EJ-0001"), ana));
+        EstadoUsuario ana = estudiante("prestamo-ana@example.com");
+        EstadoUsuario luis = estudiante("prestamo-luis@example.com");
+        Prestamo anterior = prestamos.save(new Prestamo(ejemplar("EJ-0001"), ana.id()));
         anterior.devolver();
         prestamos.flush(); // PostgreSQL comprueba el índice único al insertar el siguiente préstamo.
-        prestamos.save(new Prestamo(ejemplar("EJ-0001"), ana));
-        prestamos.save(new Prestamo(ejemplar("EJ-0004"), ana));
+        prestamos.save(new Prestamo(ejemplar("EJ-0001"), ana.id()));
+        prestamos.save(new Prestamo(ejemplar("EJ-0004"), ana.id()));
         prestamos.flush();
 
         assertEquals(2, contar(ana, EstadoPrestamo.ACTIVO));
@@ -132,14 +128,14 @@ class PrestamoPersistenceTests {
 
     @Test
     void unaFilaCorrectaSeGuarda() {
-        long usuarioId = estudiante("regla-correcta@example.com").getId();
+        long usuarioId = estudiante("regla-correcta@example.com").id();
 
         assertDoesNotThrow(() -> insertar(usuarioId, "ACTIVO", INICIO.plusDays(30), null));
     }
 
     @Test
     void seRechazanEstadosDesconocidos() {
-        long usuarioId = estudiante("regla-estado@example.com").getId();
+        long usuarioId = estudiante("regla-estado@example.com").id();
 
         assertThrows(DataIntegrityViolationException.class,
             () -> insertar(usuarioId, "PERDIDO", INICIO.plusDays(30), null));
@@ -147,7 +143,7 @@ class PrestamoPersistenceTests {
 
     @Test
     void unPrestamoActivoNoPuedeTenerFechaDeDevolucion() {
-        long usuarioId = estudiante("regla-activo@example.com").getId();
+        long usuarioId = estudiante("regla-activo@example.com").id();
 
         assertThrows(DataIntegrityViolationException.class,
             () -> insertar(usuarioId, "ACTIVO", INICIO.plusDays(30), INICIO.plusDays(3)));
@@ -155,7 +151,7 @@ class PrestamoPersistenceTests {
 
     @Test
     void unPrestamoDevueltoTieneQueTenerFechaDeDevolucion() {
-        long usuarioId = estudiante("regla-devuelto@example.com").getId();
+        long usuarioId = estudiante("regla-devuelto@example.com").id();
 
         assertThrows(DataIntegrityViolationException.class,
             () -> insertar(usuarioId, "DEVUELTO", INICIO.plusDays(30), null));
@@ -163,7 +159,7 @@ class PrestamoPersistenceTests {
 
     @Test
     void elVencimientoNoPuedeSerAnteriorAlPrestamo() {
-        long usuarioId = estudiante("regla-vencimiento@example.com").getId();
+        long usuarioId = estudiante("regla-vencimiento@example.com").id();
 
         assertThrows(DataIntegrityViolationException.class,
             () -> insertar(usuarioId, "ACTIVO", INICIO.minusDays(1), null));
@@ -171,7 +167,7 @@ class PrestamoPersistenceTests {
 
     @Test
     void elVencimientoEsObligatorio() {
-        long usuarioId = estudiante("regla-sin-vencimiento@example.com").getId();
+        long usuarioId = estudiante("regla-sin-vencimiento@example.com").id();
 
         assertThrows(DataIntegrityViolationException.class,
             () -> insertar(usuarioId, "ACTIVO", null, null));

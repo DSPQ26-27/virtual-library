@@ -72,7 +72,7 @@ void rechazaConCincoPrestamosActivosSinGuardar() {
 4. `verify(... never())` comprueba que no se intenta guardar el préstamo.
 5. `assertEquals` verifica que el ejemplar real sigue disponible.
 
-La clase también prueba el préstamo con cuatro activos, vencidos, ausencia de ejemplares y devoluciones, incluida la asignación a un estudiante elegible. [RenovacionServiceUnitTests](../backend/monolito/src/test/java/com/biblioteca/backend/prestamo/RenovacionServiceUnitTests.java) cubre las dos renovaciones, el límite, vencimiento, bloqueo y espera. [SolicitudEsperaServiceUnitTests](../backend/monolito/src/test/java/com/biblioteca/backend/espera/SolicitudEsperaServiceUnitTests.java) cubre alta y cancelación, y otras pruebas unitarias e integraciones comprueban la asignación FIFO. [AutenticacionServiceUnitTests](../backend/monolito/src/test/java/com/biblioteca/backend/auth/AutenticacionServiceUnitTests.java) y [CatalogoServiceUnitTests](../backend/monolito/src/test/java/com/biblioteca/backend/catalogo/CatalogoServiceUnitTests.java) cubren autenticación, gestión de libros y ejemplares.
+La clase también prueba el préstamo con cuatro activos, vencidos, ausencia de ejemplares y devoluciones, incluida la asignación a un estudiante elegible. [RenovacionServiceUnitTests](../backend/monolito/src/test/java/com/biblioteca/backend/prestamo/RenovacionServiceUnitTests.java) cubre las dos renovaciones, el límite, vencimiento, bloqueo y espera. [SolicitudEsperaServiceUnitTests](../backend/monolito/src/test/java/com/biblioteca/backend/espera/SolicitudEsperaServiceUnitTests.java) cubre alta y cancelación, y otras pruebas unitarias e integraciones comprueban la asignación FIFO. [AutenticacionServiceUnitTests](../backend/usuarios-service/src/test/java/com/biblioteca/usuarios/auth/AutenticacionServiceUnitTests.java) (ahora en `usuarios-service`) y [CatalogoServiceUnitTests](../backend/monolito/src/test/java/com/biblioteca/backend/catalogo/CatalogoServiceUnitTests.java) cubren autenticación, gestión de libros y ejemplares.
 
 La orden habitual `mvn test` también ejecuta integración H2; no es una orden exclusiva de unitarias. Surefire muestra pruebas ejecutadas, fallidas, errores y omitidas. Un caso rojo requiere leer la primera excepción y la aserción afectada.
 
@@ -111,6 +111,8 @@ Requisito: Docker Desktop en marcha. Desde `backend`:
 ```powershell
 .\mvnw.cmd '-Dtest=*Postgres*IT' '-Djacoco.skip=true' test
 ```
+
+Desde la extracción de Usuarios (#101) hay también [UsuariosPostgresIT](../backend/usuarios-service/src/test/java/com/biblioteca/usuarios/postgres/UsuariosPostgresIT.java), que comprueba que las tablas y el historial de Flyway quedan en el esquema `usuarios`; el mismo comando desde `backend` ejecuta las de los dos módulos.
 
 El comando con `jacoco.skip=true` es el empleado en CI y preserva el informe H2. El comando histórico sin esa propiedad aparece en [PRUEBAS-POSTGRESQL.md](../backend/PRUEBAS-POSTGRESQL.md), pero sobrescribe los datos JaCoCo actuales. Si Docker falla, la suite debe fallar, no omitirse silenciosamente.
 

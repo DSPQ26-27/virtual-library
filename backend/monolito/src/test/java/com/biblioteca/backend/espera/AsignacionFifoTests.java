@@ -2,7 +2,8 @@ package com.biblioteca.backend.espera;
 
 import com.biblioteca.backend.catalogo.*;
 import com.biblioteca.backend.prestamo.*;
-import com.biblioteca.backend.usuario.*;
+import com.biblioteca.backend.usuarios.EstadoUsuario;
+import com.biblioteca.backend.usuarios.UsuariosFalsos;
 import java.time.LocalDateTime;
 import java.util.UUID;
 import java.util.concurrent.*;
@@ -25,7 +26,7 @@ import static org.junit.jupiter.api.Assertions.*;
 class AsignacionFifoTests {
     @Autowired PrestamoService servicio;
     @Autowired PrestamoRepository prestamos;
-    @Autowired UsuarioRepository usuarios;
+    @Autowired UsuariosFalsos usuarios;
     @Autowired LibroRepository libros;
     @Autowired EjemplarRepository ejemplares;
     @Autowired SolicitudEsperaRepository solicitudes;
@@ -33,60 +34,56 @@ class AsignacionFifoTests {
     @Autowired JdbcTemplate jdbc;
     @Autowired PlatformTransactionManager manager;
 
-    private Usuario usuario() {
-        Usuario usuario = new Usuario();
-        usuario.setNombre("Estudiante");
-        usuario.setEmail(UUID.randomUUID() + "@example.com");
-        usuario.setPasswordHash("hash");
-        return usuarios.saveAndFlush(usuario);
+    private EstadoUsuario usuario() {
+        return usuarios.estudiante();
     }
 
     private Libro libro() {
         return libros.saveAndFlush(new Libro(null, "Prueba FIFO", "Autor", null, "Pruebas", 2020));
     }
 
-    private Prestamo prestamo(Libro libro, Usuario usuario) {
+    private Prestamo prestamo(Libro libro, EstadoUsuario usuario) {
         Ejemplar ejemplar = new Ejemplar(libro, UUID.randomUUID().toString());
         ejemplar.prestar();
         ejemplares.saveAndFlush(ejemplar);
-        return prestamos.saveAndFlush(new Prestamo(ejemplar, usuario));
+        return prestamos.saveAndFlush(new Prestamo(ejemplar, usuario.id()));
     }
 
     @Test
     void asignaPorOrdenYConservaHistorialConPrestamoDe30Dias() {
-        Usuario propietario = usuario();
-        Usuario primero = usuario();
-        Usuario segundo = usuario();
+        EstadoUsuario propietario = usuario();
+        EstadoUsuario primero = usuario();
+        EstadoUsuario segundo = usuario();
         Libro libro = libro();
         Prestamo anterior = prestamo(libro, propietario);
-        var a = espera.apuntarse(primero.getId(), libro.getId());
-        var b = espera.apuntarse(segundo.getId(), libro.getId());
-        servicio.devolver(propietario.getId(), anterior.getId());
+        var a = espera.apuntarse(primero.id(), libro.getId());
+        var b = espera.apuntarse(segundo.id(), libro.getId());
+        servicio.devolver(propietario.id(), anterior.getId());
         assertEquals(EstadoPrestamo.DEVUELTO, anterior.getEstado());
         assertEquals(EstadoSolicitudEspera.ASIGNADA, solicitudes.findById(a.id()).orElseThrow().getEstado());
         assertEquals(EstadoSolicitudEspera.PENDIENTE, solicitudes.findById(b.id()).orElseThrow().getEstado());
-        var listado = prestamos.listarPropios(primero.getId()).get(0);
+        var listado = prestamos.listarPropios(primero.id()).get(0);
         Prestamo nuevo = prestamos.findById(listado.id()).orElseThrow();
         assertEquals(anterior.getEjemplar().getId(), nuevo.getEjemplar().getId());
         assertEquals(nuevo.getFechaPrestamo().plusDays(30), nuevo.getFechaVencimiento());
         assertEquals(EstadoEjemplar.PRESTADO, nuevo.getEjemplar().getEstado());
-        servicio.devolver(primero.getId(), nuevo.getId());
+        servicio.devolver(primero.id(), nuevo.getId());
         assertEquals(EstadoSolicitudEspera.ASIGNADA, solicitudes.findById(b.id()).orElseThrow().getEstado());
-        assertEquals(1, prestamos.countByUsuarioIdAndEstado(segundo.getId(), EstadoPrestamo.ACTIVO));
+        assertEquals(1, prestamos.countByUsuarioIdAndEstado(segundo.id(), EstadoPrestamo.ACTIVO));
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"INACTIVO", "VENCIDO", "LIMITE", "ROL"})
     void saltaNoElegiblesConservandoSuSolicitud(String motivo) {
-        Usuario propietario = usuario();
-        Usuario primero = usuario();
-        Usuario segundo = usuario();
+        EstadoUsuario propietario = usuario();
+        EstadoUsuario primero = usuario();
+        EstadoUsuario segundo = usuario();
         Libro libro = libro();
         Prestamo anterior = prestamo(libro, propietario);
-        var a = espera.apuntarse(primero.getId(), libro.getId());
-        var b = espera.apuntarse(segundo.getId(), libro.getId());
-        if (motivo.equals("INACTIVO")) primero.setActivo(false);
-        if (motivo.equals("ROL")) primero.setRol("BIBLIOTECARIO");
+        var a = espera.apuntarse(primero.id(), libro.getId());
+        var b = espera.apuntarse(segundo.id(), libro.getId());
+        if (motivo.equals("INACTIVO")) usuarios.desactivar(primero.id());
+        if (motivo.equals("ROL")) { usuarios.borrar(primero.id()); }
         if (motivo.equals("VENCIDO")) {
             Prestamo vencido = prestamo(libro(), primero);
             jdbc.update("UPDATE prestamos SET fecha_prestamo = ?, fecha_vencimiento = ? WHERE id = ?",
@@ -95,58 +92,57 @@ class AsignacionFifoTests {
         if (motivo.equals("LIMITE")) {
             for (int i = 0; i < 5; i++) prestamo(libro(), primero);
         }
-        usuarios.flush();
-        servicio.devolver(propietario.getId(), anterior.getId());
+        servicio.devolver(propietario.id(), anterior.getId());
         assertEquals(EstadoSolicitudEspera.PENDIENTE, solicitudes.findById(a.id()).orElseThrow().getEstado());
         assertEquals(EstadoSolicitudEspera.ASIGNADA, solicitudes.findById(b.id()).orElseThrow().getEstado());
     }
 
     @Test
     void libroRetiradoNoGeneraAsignaciones() {
-        Usuario propietario = usuario();
+        EstadoUsuario propietario = usuario();
         Libro libro = libro();
         Prestamo anterior = prestamo(libro, propietario);
-        var solicitud = espera.apuntarse(usuario().getId(), libro.getId());
+        var solicitud = espera.apuntarse(usuario().id(), libro.getId());
         libro.retirar();
         libros.flush();
-        servicio.devolver(propietario.getId(), anterior.getId());
+        servicio.devolver(propietario.id(), anterior.getId());
         assertEquals(EstadoEjemplar.DISPONIBLE, anterior.getEjemplar().getEstado());
         assertEquals(EstadoSolicitudEspera.PENDIENTE, solicitudes.findById(solicitud.id()).orElseThrow().getEstado());
     }
 
     @Test
     void laFechaTienePrioridadSobreElIdentificador() {
-        Usuario propietario = usuario();
-        Usuario primeroInsertado = usuario();
-        Usuario solicitudMasAntigua = usuario();
+        EstadoUsuario propietario = usuario();
+        EstadoUsuario primeroInsertado = usuario();
+        EstadoUsuario solicitudMasAntigua = usuario();
         Libro libro = libro();
         Prestamo anterior = prestamo(libro, propietario);
-        var a = espera.apuntarse(primeroInsertado.getId(), libro.getId());
-        var b = espera.apuntarse(solicitudMasAntigua.getId(), libro.getId());
+        var a = espera.apuntarse(primeroInsertado.id(), libro.getId());
+        var b = espera.apuntarse(solicitudMasAntigua.id(), libro.getId());
         jdbc.update("UPDATE solicitudes_espera SET fecha_solicitud = ? WHERE id = ?",
                 LocalDateTime.now().minusDays(1), a.id());
         jdbc.update("UPDATE solicitudes_espera SET fecha_solicitud = ? WHERE id = ?",
                 LocalDateTime.now().minusDays(2), b.id());
-        servicio.devolver(propietario.getId(), anterior.getId());
+        servicio.devolver(propietario.id(), anterior.getId());
         assertEquals(EstadoSolicitudEspera.ASIGNADA, solicitudes.findById(b.id()).orElseThrow().getEstado());
         assertEquals(EstadoSolicitudEspera.PENDIENTE, solicitudes.findById(a.id()).orElseThrow().getEstado());
     }
 
     @Test
     void desempataPorIdYOmiteSolicitudesCanceladas() {
-        Usuario propietario = usuario();
-        Usuario cancelado = usuario();
-        Usuario primero = usuario();
-        Usuario segundo = usuario();
+        EstadoUsuario propietario = usuario();
+        EstadoUsuario cancelado = usuario();
+        EstadoUsuario primero = usuario();
+        EstadoUsuario segundo = usuario();
         Libro libro = libro();
         Prestamo anterior = prestamo(libro, propietario);
-        var cancelada = espera.apuntarse(cancelado.getId(), libro.getId());
-        var a = espera.apuntarse(primero.getId(), libro.getId());
-        var b = espera.apuntarse(segundo.getId(), libro.getId());
-        espera.cancelar(cancelado.getId(), cancelada.id());
+        var cancelada = espera.apuntarse(cancelado.id(), libro.getId());
+        var a = espera.apuntarse(primero.id(), libro.getId());
+        var b = espera.apuntarse(segundo.id(), libro.getId());
+        espera.cancelar(cancelado.id(), cancelada.id());
         jdbc.update("UPDATE solicitudes_espera SET fecha_solicitud = ? WHERE libro_id = ?",
                 LocalDateTime.now().minusDays(1), libro.getId());
-        servicio.devolver(propietario.getId(), anterior.getId());
+        servicio.devolver(propietario.id(), anterior.getId());
         assertEquals(EstadoSolicitudEspera.CANCELADA, solicitudes.findById(cancelada.id()).orElseThrow().getEstado());
         assertEquals(EstadoSolicitudEspera.ASIGNADA, solicitudes.findById(a.id()).orElseThrow().getEstado());
         assertEquals(EstadoSolicitudEspera.PENDIENTE, solicitudes.findById(b.id()).orElseThrow().getEstado());
@@ -154,17 +150,16 @@ class AsignacionFifoTests {
 
     @Test
     void siNadieEsElegibleLiberaElEjemplarYConservaLaEspera() {
-        Usuario propietario = usuario();
-        Usuario esperando = usuario();
+        EstadoUsuario propietario = usuario();
+        EstadoUsuario esperando = usuario();
         Libro libro = libro();
         Prestamo anterior = prestamo(libro, propietario);
-        var solicitud = espera.apuntarse(esperando.getId(), libro.getId());
-        esperando.setActivo(false);
-        usuarios.flush();
-        servicio.devolver(propietario.getId(), anterior.getId());
+        var solicitud = espera.apuntarse(esperando.id(), libro.getId());
+        usuarios.desactivar(esperando.id());
+        servicio.devolver(propietario.id(), anterior.getId());
         assertEquals(EstadoEjemplar.DISPONIBLE, anterior.getEjemplar().getEstado());
         assertEquals(EstadoSolicitudEspera.PENDIENTE, solicitudes.findById(solicitud.id()).orElseThrow().getEstado());
-        assertEquals(0, prestamos.countByUsuarioIdAndEstado(esperando.getId(), EstadoPrestamo.ACTIVO));
+        assertEquals(0, prestamos.countByUsuarioIdAndEstado(esperando.id(), EstadoPrestamo.ACTIVO));
     }
 
     @Test
@@ -173,16 +168,16 @@ class AsignacionFifoTests {
         var tx = new TransactionTemplate(manager);
         record Datos(Long propietario, Long esperando, Long libroA, Long libroB, Long prestamoA, Long prestamoB) {}
         Datos datos = tx.execute(status -> {
-            Usuario propietario = usuario();
-            Usuario esperando = usuario();
+            EstadoUsuario propietario = usuario();
+            EstadoUsuario esperando = usuario();
             Libro a = libro();
             Libro b = libro();
             Prestamo prestamoA = prestamo(a, propietario);
             Prestamo prestamoB = prestamo(b, propietario);
             for (int i = 0; i < 4; i++) prestamo(a, esperando);
-            espera.apuntarse(esperando.getId(), a.getId());
-            espera.apuntarse(esperando.getId(), b.getId());
-            return new Datos(propietario.getId(), esperando.getId(), a.getId(), b.getId(), prestamoA.getId(), prestamoB.getId());
+            espera.apuntarse(esperando.id(), a.getId());
+            espera.apuntarse(esperando.id(), b.getId());
+            return new Datos(propietario.id(), esperando.id(), a.getId(), b.getId(), prestamoA.getId(), prestamoB.getId());
         });
         ExecutorService ejecutor = Executors.newFixedThreadPool(2);
         CountDownLatch inicio = new CountDownLatch(1);
@@ -214,7 +209,6 @@ class AsignacionFifoTests {
                 jdbc.update("DELETE FROM prestamos WHERE usuario_id IN (?, ?)", datos.propietario(), datos.esperando());
                 jdbc.update("DELETE FROM ejemplares WHERE libro_id IN (?, ?)", datos.libroA(), datos.libroB());
                 jdbc.update("DELETE FROM libros WHERE id IN (?, ?)", datos.libroA(), datos.libroB());
-                jdbc.update("DELETE FROM usuarios WHERE id IN (?, ?)", datos.propietario(), datos.esperando());
             });
         }
     }

@@ -1,7 +1,12 @@
 package com.biblioteca.backend.espera;
 
 import com.biblioteca.backend.catalogo.*;
-import com.biblioteca.backend.usuario.*;
+import com.biblioteca.backend.usuarios.EstadoUsuario;
+import com.biblioteca.backend.pruebas.TransaccionesSinBaseDeDatos;
+import com.biblioteca.backend.usuarios.ServicioNoDisponibleException;
+import com.biblioteca.backend.usuarios.UsuarioNoValidoException;
+import com.biblioteca.backend.usuarios.UsuariosRemotos;
+import org.junit.jupiter.api.BeforeEach;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
@@ -15,15 +20,20 @@ import static org.mockito.Mockito.*;
 @ExtendWith(MockitoExtension.class)
 class SolicitudEsperaServiceUnitTests {
     @Mock SolicitudEsperaRepository solicitudes;
-    @Mock UsuarioRepository usuarios;
+    @Mock UsuariosRemotos usuarios;
     @Mock LibroRepository libros;
     @Mock EjemplarRepository ejemplares;
-    @InjectMocks SolicitudEsperaService servicio;
-    final Usuario estudiante = new Usuario();
+    final TransaccionesSinBaseDeDatos transacciones = new TransaccionesSinBaseDeDatos();
+    SolicitudEsperaService servicio;
+    EstadoUsuario estudiante = new EstadoUsuario(1L, true, "STUDENT");
     final Libro libro = new Libro(null, "Libro", "Autor", null, null, null);
 
+    @BeforeEach void crearServicio() {
+        servicio = new SolicitudEsperaService(solicitudes, usuarios, libros, ejemplares, transacciones);
+    }
+
     private void prepararAlta() {
-        when(usuarios.findParaPrestamo(1L)).thenReturn(Optional.of(estudiante));
+        when(usuarios.estado(1L)).thenReturn(Optional.of(estudiante));
         when(libros.findParaPrestamo(2L)).thenReturn(Optional.of(libro));
     }
 
@@ -32,7 +42,8 @@ class SolicitudEsperaServiceUnitTests {
         var resultado = servicio.apuntarse(1L, 2L);
         ArgumentCaptor<SolicitudEspera> captor = ArgumentCaptor.forClass(SolicitudEspera.class);
         verify(solicitudes).saveAndFlush(captor.capture());
-        assertSame(estudiante, captor.getValue().getUsuario());
+        assertEquals(1L, captor.getValue().getUsuarioId());
+        assertEquals(1, transacciones.confirmadas());
         assertSame(libro, captor.getValue().getLibro());
         assertEquals(EstadoSolicitudEspera.PENDIENTE, resultado.estado());
     }
@@ -53,21 +64,31 @@ class SolicitudEsperaServiceUnitTests {
     }
 
     @Test void estudianteInactivoNoPuedeApuntarse() {
-        estudiante.setActivo(false);
-        when(usuarios.findParaPrestamo(1L)).thenReturn(Optional.of(estudiante));
+        estudiante = new EstadoUsuario(1L, false, "STUDENT");
+        when(usuarios.estado(1L)).thenReturn(Optional.of(estudiante));
         assertEquals("ESTUDIANTE_INACTIVO", assertThrows(SolicitudEsperaRechazadaException.class, () -> servicio.apuntarse(1L, 2L)).getCodigo());
         verify(solicitudes, never()).saveAndFlush(any());
+        assertEquals(1, transacciones.revertidas());
+    }
+
+    @Test void usuarioDesconocidoORechazoDeUsuariosNoAbreLaTransaccion() {
+        when(usuarios.estado(1L)).thenReturn(Optional.empty());
+        assertThrows(UsuarioNoValidoException.class, () -> servicio.apuntarse(1L, 2L));
+        when(usuarios.estado(1L)).thenThrow(new ServicioNoDisponibleException("usuarios", null));
+        assertThrows(ServicioNoDisponibleException.class, () -> servicio.apuntarse(1L, 2L));
+        verifyNoInteractions(solicitudes, libros, ejemplares);
+        assertEquals(0, transacciones.confirmadas() + transacciones.revertidas());
     }
 
     @Test void cancelarCambiaUnaSolicitudPropiaPendiente() {
-        SolicitudEspera solicitud = new SolicitudEspera(libro, estudiante);
+        SolicitudEspera solicitud = new SolicitudEspera(libro, estudiante.id());
         when(solicitudes.findByIdAndUsuarioId(3L, 1L)).thenReturn(Optional.of(solicitud));
         assertEquals(EstadoSolicitudEspera.CANCELADA, servicio.cancelar(1L, 3L).estado());
         assertEquals(EstadoSolicitudEspera.CANCELADA, solicitud.getEstado());
     }
 
     @Test void cancelarInexistenteOAjenaNoLaModifica() {
-        SolicitudEspera ajena = new SolicitudEspera(libro, estudiante);
+        SolicitudEspera ajena = new SolicitudEspera(libro, estudiante.id());
         when(solicitudes.findByIdAndUsuarioId(3L, 9L)).thenReturn(Optional.empty());
         assertThrows(SolicitudEsperaNoEncontradaException.class, () -> servicio.cancelar(9L, 3L));
         assertEquals(EstadoSolicitudEspera.PENDIENTE, ajena.getEstado());
@@ -75,7 +96,7 @@ class SolicitudEsperaServiceUnitTests {
     }
 
     @Test void cancelarAsignadaNoCambiaElEstado() {
-        SolicitudEspera solicitud = new SolicitudEspera(libro, estudiante);
+        SolicitudEspera solicitud = new SolicitudEspera(libro, estudiante.id());
         solicitud.asignar();
         when(solicitudes.findByIdAndUsuarioId(3L, 1L)).thenReturn(Optional.of(solicitud));
         assertEquals("SOLICITUD_ASIGNADA", assertThrows(SolicitudEsperaRechazadaException.class, () -> servicio.cancelar(1L, 3L)).getCodigo());

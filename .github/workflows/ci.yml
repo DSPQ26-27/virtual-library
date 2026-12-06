@@ -57,13 +57,15 @@ jobs:
       - name: Comprobar Docker
         run: docker info
       - name: Ejecutar pruebas PostgreSQL aisladas
-        run: mvn --batch-mode --no-transfer-progress -pl monolito '-Dtest=*Postgres*IT' -Djacoco.skip=true test
+        run: mvn --batch-mode --no-transfer-progress -pl monolito,usuarios-service -am '-Dtest=*Postgres*IT' -Djacoco.skip=true test
       - name: Publicar resultados PostgreSQL
         if: always()
         uses: actions/upload-artifact@v7
         with:
           name: postgres-informes
-          path: backend/monolito/target/surefire-reports/
+          path: |
+            backend/monolito/target/surefire-reports/
+            backend/usuarios-service/target/surefire-reports/
           if-no-files-found: warn
 
   frontend:
@@ -143,7 +145,7 @@ jobs:
           node-version: '24'
           cache: npm
           cache-dependency-path: frontend/package-lock.json
-      - name: Generar JAR ejecutable
+      - name: Generar JAR ejecutables (monolito, usuarios-service y gateway)
         working-directory: backend
         run: mvn --batch-mode --no-transfer-progress -DskipTests package
       - name: Instalar y compilar frontend
@@ -155,7 +157,10 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: backend-jar
-          path: backend/monolito/target/monolito-0.0.1-SNAPSHOT.jar
+          path: |
+            backend/monolito/target/monolito-0.0.1-SNAPSHOT.jar
+            backend/usuarios-service/target/usuarios-service-0.0.1-SNAPSHOT.jar
+            backend/gateway/target/gateway-0.0.1-SNAPSHOT.jar
           if-no-files-found: error
       - name: Publicar frontend compilado
         uses: actions/upload-artifact@v7

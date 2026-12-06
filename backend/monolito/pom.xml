@@ -11,7 +11,19 @@
 	<name>monolito</name>
 	<description>Aplicación Spring Boot actual de la Biblioteca Virtual (monolito)</description>
 
+	<properties>
+		<spring-boot.run.skip>false</spring-boot.run.skip>
+	</properties>
+
 	<dependencies>
+		<dependency>
+			<groupId>com.biblioteca</groupId>
+			<artifactId>comun-seguridad</artifactId>
+		</dependency>
+		<dependency>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-starter-actuator</artifactId>
+		</dependency>
 		<dependency>
 			<groupId>org.springframework.boot</groupId>
 			<artifactId>spring-boot-starter-data-jpa</artifactId>

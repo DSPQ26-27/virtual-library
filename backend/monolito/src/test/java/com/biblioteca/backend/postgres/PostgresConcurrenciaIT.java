@@ -34,6 +34,7 @@ class PostgresConcurrenciaIT {
     @Autowired PrestamoService servicio;
     @Autowired PrestamoRepository prestamos;
     @Autowired SolicitudEsperaService espera;
+    @Autowired com.biblioteca.backend.usuarios.UsuariosFalsos usuarios;
 
     private record Datos(long primero, long segundo, long libro, long ejemplar) {}
     private record Resultado(int conexion, String valor) {}
@@ -55,11 +56,9 @@ class PostgresConcurrenciaIT {
         });
     }
 
+    /** Los estudiantes viven en el servicio de Usuarios (simulado en memoria por UsuariosFalsos). */
     private long crearUsuario(String email) {
-        return jdbc.queryForObject("""
-            INSERT INTO usuarios(nombre, email, password_hash, rol, activo)
-            VALUES ('Prueba', ?, 'hash', 'ESTUDIANTE', true) RETURNING id
-            """, Long.class, email);
+        return usuarios.estudiante().id();
     }
 
     @AfterEach
@@ -71,8 +70,6 @@ class PostgresConcurrenciaIT {
             jdbc.update("DELETE FROM prestamos WHERE ejemplar_id IN (SELECT id FROM ejemplares WHERE libro_id = ?)", datos.libro());
             jdbc.update("DELETE FROM ejemplares WHERE libro_id = ?", datos.libro());
             jdbc.update("DELETE FROM libros WHERE id = ?", datos.libro());
-            jdbc.update("DELETE FROM usuarios WHERE id IN (?, ?)", datos.primero(), datos.segundo());
-            usuariosAdicionales.forEach(id -> jdbc.update("DELETE FROM usuarios WHERE id = ?", id));
         });
     }
 
@@ -285,7 +282,7 @@ class PostgresConcurrenciaIT {
         long prestamo = servicio.prestar(datos.primero(), datos.libro()).id();
         long tercero = usuarioAdicional();
         long cuarto = usuarioAdicional();
-        jdbc.update("UPDATE usuarios SET activo = false WHERE id = ?", datos.segundo());
+        usuarios.desactivar(datos.segundo());
         long bloqueado = solicitud(datos.segundo());
         long primeraElegible = solicitud(tercero);
         long segundaElegible = solicitud(cuarto);

@@ -15,26 +15,44 @@ try {
     }
     $db = @(Docker-Json @('inspect', "$project-db-1"))[0]
     $app = @(Docker-Json @('inspect', "$project-backend-1"))[0]
-    foreach ($item in @($db, $app)) {
+    $usuarios = @(Docker-Json @('inspect', "$project-usuarios-1"))[0]
+    $gateway = @(Docker-Json @('inspect', "$project-gateway-1"))[0]
+    $servicios = @($app, $usuarios, $gateway)
+    foreach ($item in @($db) + $servicios) {
         if (!$item.State.Running -or $item.Config.Labels.'com.docker.compose.project' -cne $project) { throw 'Contenedor ajeno al proyecto o detenido.' }
     }
     if ($db.Config.Labels.'com.docker.compose.service' -cne 'db' -or $app.Config.Labels.'com.docker.compose.service' -cne 'backend' -or $db.Config.Image -cne 'postgres:17') { throw 'Servicios o imagen inesperados.' }
-    if ($app.Config.Image -cne "$project-backend" -or (($app.Config.Entrypoint -join '|') -cne 'java|-jar|/app/app.jar') -or ($null -ne $app.Config.Cmd -and @($app.Config.Cmd).Count -ne 0)) { throw 'Imagen o comando del backend inesperados.' }
-    if (@($db.Mounts).Count -ne 0 -or @($app.Mounts).Count -ne 0 -or !$db.HostConfig.Tmpfs.'/var/lib/postgresql/data' -and $null -eq $db.HostConfig.Tmpfs.'/var/lib/postgresql/data') { throw 'Almacenamiento no temporal o montajes inesperados.' }
+    if ($usuarios.Config.Labels.'com.docker.compose.service' -cne 'usuarios' -or $gateway.Config.Labels.'com.docker.compose.service' -cne 'gateway') { throw 'Servicios o imagen inesperados.' }
+    foreach ($par in @(@($app, 'backend'), @($usuarios, 'usuarios'), @($gateway, 'gateway'))) {
+        $item = $par[0]
+        if ($item.Config.Image -cne "$project-$($par[1])" -or (($item.Config.Entrypoint -join '|') -cne 'java|-jar|/app/app.jar') -or ($null -ne $item.Config.Cmd -and @($item.Config.Cmd).Count -ne 0)) { throw "Imagen o comando de $($par[1]) inesperados." }
+        if (@($item.Mounts).Count -ne 0 -or $item.HostConfig.NetworkMode -eq 'host' -or $item.HostConfig.Privileged) { throw "Montajes, red o privilegios inesperados en $($par[1])." }
+    }
+    if (@($db.Mounts).Count -ne 0 -or !$db.HostConfig.Tmpfs.'/var/lib/postgresql/data' -and $null -eq $db.HostConfig.Tmpfs.'/var/lib/postgresql/data') { throw 'Almacenamiento no temporal o montajes inesperados.' }
     if ($db.HostConfig.NetworkMode -eq 'host' -or $app.HostConfig.NetworkMode -eq 'host' -or $db.HostConfig.Privileged -or $app.HostConfig.Privileged) { throw 'Modo de red o privilegios inseguros.' }
     if ($db.NetworkSettings.Ports.'5432/tcp' -or $db.HostConfig.PortBindings.PSObject.Properties.Count -gt 0) { throw 'PostgreSQL tiene puertos publicados.' }
-    $binding = @($app.NetworkSettings.Ports.'8080/tcp')
-    if ($binding.Count -ne 1 -or $binding[0].HostIp -cne '127.0.0.1' -or [int]$binding[0].HostPort -ne $uri.Port -or @($app.HostConfig.PortBindings.PSObject.Properties).Count -ne 1) { throw 'El puerto HTTP no coincide con el contenedor esperado.' }
+    # Solo el gateway publica puerto; el monolito y Usuarios solo son accesibles dentro de la red.
+    foreach ($item in @($app, $usuarios)) { if (@($item.HostConfig.PortBindings.PSObject.Properties).Count -gt 0) { throw 'Un servicio interno tiene puertos publicados.' } }
+    $binding = @($gateway.NetworkSettings.Ports.'8080/tcp')
+    if ($binding.Count -ne 1 -or $binding[0].HostIp -cne '127.0.0.1' -or [int]$binding[0].HostPort -ne $uri.Port -or @($gateway.HostConfig.PortBindings.PSObject.Properties).Count -ne 1) { throw 'El puerto HTTP no coincide con el contenedor esperado.' }
     $networkName = "$project`_perf"
-    if (@($db.NetworkSettings.Networks.PSObject.Properties).Count -ne 1 -or @($app.NetworkSettings.Networks.PSObject.Properties).Count -ne 1 -or !$db.NetworkSettings.Networks.$networkName -or !$app.NetworkSettings.Networks.$networkName) { throw 'Redes inesperadas.' }
-    if ('db' -cnotin @($db.NetworkSettings.Networks.$networkName.Aliases) -or 'db' -cin @($app.NetworkSettings.Networks.$networkName.Aliases)) { throw 'Alias de base de datos inesperado.' }
+    foreach ($item in @($db) + $servicios) {
+        if (@($item.NetworkSettings.Networks.PSObject.Properties).Count -ne 1 -or !$item.NetworkSettings.Networks.$networkName) { throw 'Redes inesperadas.' }
+    }
+    if ('db' -cnotin @($db.NetworkSettings.Networks.$networkName.Aliases)) { throw 'Alias de base de datos inesperado.' }
+    foreach ($item in $servicios) { if ('db' -cin @($item.NetworkSettings.Networks.$networkName.Aliases)) { throw 'Alias de base de datos inesperado.' } }
     $network = @(Docker-Json @('network', 'inspect', $networkName))[0]
-    if ($network.Labels.'com.docker.compose.project' -cne $project -or @($network.Containers.PSObject.Properties).Count -ne 2 -or !$network.Containers.($db.Id) -or !$network.Containers.($app.Id)) { throw 'La red no es exclusiva del proyecto.' }
+    if ($network.Labels.'com.docker.compose.project' -cne $project -or @($network.Containers.PSObject.Properties).Count -ne 4 -or @(@($db) + $servicios | Where-Object { !$network.Containers.($_.Id) }).Count -ne 0) { throw 'La red no es exclusiva del proyecto.' }
     $dbEnv = @($db.Config.Env)
-    $appEnv = @($app.Config.Env)
     foreach ($required in @('POSTGRES_DB=biblioteca_performance', 'POSTGRES_USER=perf_user')) { if ($required -cnotin $dbEnv) { throw 'Configuración PostgreSQL inesperada.' } }
-    foreach ($required in @('SPRING_DATASOURCE_URL=jdbc:postgresql://db:5432/biblioteca_performance', 'SPRING_DATASOURCE_USERNAME=perf_user')) { if ($required -cnotin $appEnv) { throw 'Conexión configurada del backend inesperada.' } }
-    if (@($appEnv | Where-Object { $_ -match '^(SPRING_|JAVA_TOOL_OPTIONS=|JDK_JAVA_OPTIONS=|_JAVA_OPTIONS=)' -and $_ -notmatch '^SPRING_DATASOURCE_(URL|USERNAME|PASSWORD)=' }).Count -gt 0) { throw 'Configuración adicional de Spring o Java no permitida.' }
+    foreach ($item in @($app, $usuarios)) {
+        foreach ($required in @('SPRING_DATASOURCE_URL=jdbc:postgresql://db:5432/biblioteca_performance', 'SPRING_DATASOURCE_USERNAME=perf_user')) { if ($required -cnotin @($item.Config.Env)) { throw 'Conexión configurada del backend inesperada.' } }
+    }
+    if ('SERVICIOS_USUARIOS_URL=http://usuarios:8081' -cnotin @($app.Config.Env)) { throw 'Destino de Usuarios inesperado en el backend.' }
+    foreach ($required in @('SERVICIOS_USUARIOS_URL=http://usuarios:8081', 'SERVICIOS_MONOLITO_URL=http://backend:8082')) { if ($required -cnotin @($gateway.Config.Env)) { throw 'Rutas del gateway inesperadas.' } }
+    foreach ($item in $servicios) {
+        if (@(@($item.Config.Env) | Where-Object { $_ -match '^(SPRING_|JAVA_TOOL_OPTIONS=|JDK_JAVA_OPTIONS=|_JAVA_OPTIONS=)' -and $_ -notmatch '^SPRING_DATASOURCE_(URL|USERNAME|PASSWORD)=' }).Count -gt 0) { throw 'Configuración adicional de Spring o Java no permitida.' }
+    }
 
     # El UUID solo contiene caracteres hexadecimales; no se interpolan datos del usuario en SQL.
     $marker = 'perf-' + [guid]::NewGuid().ToString('N')
@@ -56,13 +74,13 @@ try {
     try { Invoke-RestMethod -Method Post -Uri "$url/api/auth/register" -WebSession $session -ContentType 'application/json' -Body $registration | Out-Null }
     catch { if ([int]$_.Exception.Response.StatusCode -ne 409) { throw } }
     $csrf = Invoke-RestMethod -Uri "$url/api/auth/csrf" -WebSession $session
-    $oldCookie = ($session.Cookies.GetCookies($url) | Where-Object Name -eq 'JSESSIONID').Value
+    $oldCookie = ($session.Cookies.GetCookies($url) | Where-Object Name -eq 'BIBLIOTECA_TOKEN').Value
     $login = @{ email=$email; password=$password } | ConvertTo-Json -Compress
     $user = Invoke-RestMethod -Method Post -Uri "$url/api/auth/login" -WebSession $session -Headers @{'X-CSRF-TOKEN'=$csrf.token} -ContentType 'application/json' -Body $login
-    $newCookie = ($session.Cookies.GetCookies($url) | Where-Object Name -eq 'JSESSIONID').Value
+    $newCookie = ($session.Cookies.GetCookies($url) | Where-Object Name -eq 'BIBLIOTECA_TOKEN').Value
     $csrf2 = Invoke-RestMethod -Uri "$url/api/auth/csrf" -WebSession $session
     $catalog = Invoke-RestMethod -Uri "$url/api/libros?q=$marker" -WebSession $session
-    if ($user.email -cne $email -or !$oldCookie -or !$newCookie -or $oldCookie -ceq $newCookie -or !$csrf.token -or $csrf.token -ceq $csrf2.token -or @($catalog.content).Count -ne 1 -or $catalog.content[0].titulo -cne $marker) { throw 'La identidad del catálogo o la sesión no coinciden.' }
+    if ($user.email -cne $email -or $oldCookie -or !$newCookie -or !$csrf.token -or $csrf.token -ceq $csrf2.token -or @($catalog.content).Count -ne 1 -or $catalog.content[0].titulo -cne $marker) { throw 'La identidad del catálogo o la sesión no coinciden.' }
     $oldTokenRejected = $false
     try { Invoke-WebRequest -Method Post -Uri "$url/api/auth/logout" -WebSession $session -Headers @{'X-CSRF-TOKEN'=$csrf.token} -UseBasicParsing | Out-Null }
     catch { if ([int]$_.Exception.Response.StatusCode -eq 403) { $oldTokenRejected = $true } else { throw } }

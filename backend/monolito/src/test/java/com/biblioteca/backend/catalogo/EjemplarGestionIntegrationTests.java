@@ -3,8 +3,8 @@ package com.biblioteca.backend.catalogo;
 import com.biblioteca.backend.BackendApplication;
 import com.biblioteca.backend.prestamo.Prestamo;
 import com.biblioteca.backend.prestamo.PrestamoRepository;
-import com.biblioteca.backend.usuario.Usuario;
-import com.biblioteca.backend.usuario.UsuarioRepository;
+import com.biblioteca.backend.usuarios.EstadoUsuario;
+import com.biblioteca.backend.usuarios.UsuariosFalsos;
 import jakarta.persistence.EntityManager;
 import java.util.HashMap;
 import java.util.Map;
@@ -48,7 +48,7 @@ class EjemplarGestionIntegrationTests {
     @Autowired private EjemplarRepository ejemplares;
     @Autowired private EjemplarGestionService gestion;
     @Autowired private PrestamoRepository prestamos;
-    @Autowired private UsuarioRepository usuarios;
+    @Autowired private UsuariosFalsos usuarios;
     @Autowired private EntityManager entityManager;
     @Autowired private PlatformTransactionManager transactionManager;
     @Autowired private ObjectMapper json;
@@ -103,12 +103,8 @@ class EjemplarGestionIntegrationTests {
     }
 
     private Prestamo crearPrestamo(long ejemplarId) {
-        Usuario usuario = new Usuario();
-        usuario.setNombre("Lector de prueba US06");
-        usuario.setEmail("us06-" + ejemplarId + "@example.com");
-        usuario.setPasswordHash("hash-de-prueba");
-        usuarios.saveAndFlush(usuario);
-        return prestamos.saveAndFlush(new Prestamo(ejemplares.findById(ejemplarId).orElseThrow(), usuario));
+        EstadoUsuario usuario = usuarios.estudiante();
+        return prestamos.saveAndFlush(new Prestamo(ejemplares.findById(ejemplarId).orElseThrow(), usuario.id()));
     }
 
     private ResultActions catalogo(String vista) throws Exception {
@@ -365,7 +361,7 @@ class EjemplarGestionIntegrationTests {
         long id = crearEjemplar(libroId, "EJ-CON-HISTORIAL", "PRESTADO");
         Prestamo prestamo = crearPrestamo(id);
         long prestamoId = prestamo.getId();
-        long usuarioId = prestamo.getUsuario().getId();
+        long usuarioId = prestamo.getUsuarioId();
         prestamo.devolver();
         prestamos.saveAndFlush(prestamo);
         entityManager.clear();
@@ -385,11 +381,10 @@ class EjemplarGestionIntegrationTests {
         assertEquals(totalHistorial, prestamos.count());
         Prestamo conservado = prestamos.findById(prestamoId).orElseThrow();
         assertEquals(id, conservado.getEjemplar().getId());
-        assertEquals(usuarioId, conservado.getUsuario().getId());
+        assertEquals(usuarioId, conservado.getUsuarioId());
         assertEquals(fechaPrestamo, conservado.getFechaPrestamo());
         assertEquals(fechaDevolucion, conservado.getFechaDevolucion());
         assertNotNull(conservado.getFechaDevolucion());
-        assertTrue(usuarios.existsById(usuarioId));
     }
 
     @Test
