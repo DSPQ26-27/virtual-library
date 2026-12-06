@@ -202,12 +202,16 @@ class GatewayRoutingTests {
     }
 
     @Test
-    void saludPropiaDelGatewaySinLlamarALosServicios() throws Exception {
+    void saludDelGatewayConElEstadoDeCadaServicio() throws Exception {
         HttpResponse<String> respuesta = get("/api/health");
         assertEquals(200, respuesta.statusCode());
+        assertTrue(respuesta.body().contains("\"estado\":\"UP\""), respuesta.body());
         assertTrue(respuesta.body().contains("\"servicio\":\"gateway\""));
+        assertTrue(respuesta.body().contains(
+            "\"servicios\":{\"usuarios\":\"UP\",\"catalogo\":\"UP\",\"prestamos\":\"UP\",\"importacion\":\"UP\"}"),
+            respuesta.body());
+        assertEquals("/actuator/health", PRESTAMOS.recibidas().getFirst().ruta());
         assertEquals(200, get("/actuator/health").statusCode());
-        assertTrue(PRESTAMOS.recibidas().isEmpty());
     }
 
     @Test

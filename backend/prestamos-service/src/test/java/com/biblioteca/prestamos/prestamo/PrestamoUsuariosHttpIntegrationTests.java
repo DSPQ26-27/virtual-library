@@ -189,6 +189,8 @@ class PrestamoUsuariosHttpIntegrationTests {
 
         assertEquals(0, prestamosDelLibro(ejemplar.libroId()));
         assertEquals("DISPONIBLE", estadoEjemplar(ejemplar.id()));
+        // #105: lectura antes del bloqueo y fallo transitorio (timeout): se repite una vez y nada más.
+        assertEquals(2, USUARIOS.recibidas().size());
     }
 
     @Test
@@ -202,6 +204,7 @@ class PrestamoUsuariosHttpIntegrationTests {
             .andExpect(jsonPath("$.codigo").value("SERVICIO_NO_DISPONIBLE"));
 
         assertEquals(0, prestamos.findById(prestamo.getId()).orElseThrow().getNumeroRenovaciones());
+        assertEquals(1, USUARIOS.recibidas().size(), "un 500 no es transitorio: no se repite");
     }
 
     @Test
@@ -222,6 +225,7 @@ class PrestamoUsuariosHttpIntegrationTests {
             String.class, solicitud.getId()));
         assertEquals(1, prestamosDelLibro(ejemplar.libroId()));
         assertEquals("/internal/usuarios/estado", USUARIOS.recibidas().getFirst().ruta());
+        assertEquals(1, USUARIOS.recibidas().size(), "con el bloqueo tomado no se reintenta nunca");
     }
 
     @Test
