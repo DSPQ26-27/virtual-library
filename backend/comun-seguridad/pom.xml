@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+	xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+	<modelVersion>4.0.0</modelVersion>
+	<parent>
+		<groupId>com.biblioteca</groupId>
+		<artifactId>backend</artifactId>
+		<version>0.0.1-SNAPSHOT</version>
+	</parent>
+	<artifactId>comun-seguridad</artifactId>
+	<packaging>jar</packaging>
+	<name>comun-seguridad</name>
+	<description>Librería compartida de seguridad (sesión, CSRF, roles) para los microservicios. Esqueleto vacío (issue #99): todavía sin código.</description>
+</project>

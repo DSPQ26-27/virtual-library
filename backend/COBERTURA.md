@@ -1,15 +1,20 @@
 # Cobertura del backend con JaCoCo
 
-Desde `backend`, ejecutar la suite habitual y generar el informe:
+Desde `backend` (proyecto Maven multimódulo), ejecutar la suite habitual y generar el informe:
 
 ```powershell
-.\mvnw.cmd test
-Invoke-Item .\target\site\jacoco\index.html
+.\mvnw.cmd verify
+Invoke-Item .\monolito\target\site\jacoco\index.html
 ```
 
-También se puede utilizar `mvn test` con Maven instalado. El informe XML está en
-`target/site/jacoco/jacoco.xml`, el CSV en `target/site/jacoco/jacoco.csv` y los
-datos de ejecución en `target/jacoco.exec`. El informe incluye todas las clases
+También se puede utilizar `mvn verify` con Maven instalado (`mvn test` genera los
+informes por módulo, pero no la comprobación de umbral ni el informe agregado).
+Cada módulo con pruebas genera su informe en `<módulo>/target/site/jacoco/`; para
+el monolito, el XML está en `monolito/target/site/jacoco/jacoco.xml`, el CSV en
+`monolito/target/site/jacoco/jacoco.csv` y los datos de ejecución en
+`monolito/target/jacoco.exec`. El módulo `jacoco-report` genera en `verify` un
+informe agregado de todos los módulos en `jacoco-report/target/site/jacoco-aggregate/`.
+El informe incluye todas las clases
 de producción, sin exclusiones configuradas. La cobertura de esta orden procede
 de las pruebas unitarias y de integración habituales con H2; las clases `*IT`
 de PostgreSQL no se incluyen por defecto.
@@ -22,7 +27,10 @@ las combinaciones lógicas posibles ni el comportamiento de PostgreSQL.
 
 Cada ejecución de pruebas reemplaza `target/jacoco.exec` para evitar que una
 ejecución anterior infle las cifras. El informe de `mvn test` se genera después
-de Surefire; no se ha configurado ningún umbral que pueda fallar la compilación.
+de Surefire. En la fase `verify`, `jacoco:check` exige una cobertura mínima de
+líneas del 80 % (propiedad `jacoco.lineas.minimo` del POM padre) en cada módulo
+con datos de ejecución; los módulos sin pruebas todavía no generan
+`jacoco.exec` y se omiten.
 Si se omiten las pruebas, un informe previo puede quedar en `target`: no lo
 interprete como resultado de esa ejecución.
 

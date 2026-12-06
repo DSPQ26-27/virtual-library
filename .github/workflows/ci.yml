@@ -25,17 +25,18 @@ jobs:
           distribution: temurin
           java-version: '21'
           cache: maven
-          cache-dependency-path: backend/pom.xml
-      - name: Compilar y ejecutar las pruebas habituales
-        run: mvn --batch-mode --no-transfer-progress test
+          cache-dependency-path: backend/**/pom.xml
+      - name: Compilar, ejecutar las pruebas habituales y comprobar cobertura (JaCoCo >= 80 %)
+        run: mvn --batch-mode --no-transfer-progress verify
       - name: Publicar informes de pruebas y cobertura
         if: always()
         uses: actions/upload-artifact@v7
         with:
           name: backend-informes
           path: |
-            backend/target/site/jacoco/
-            backend/target/surefire-reports/
+            backend/*/target/site/jacoco/
+            backend/*/target/surefire-reports/
+            backend/jacoco-report/target/site/jacoco-aggregate/
           if-no-files-found: warn
 
   postgres:
@@ -52,17 +53,17 @@ jobs:
           distribution: temurin
           java-version: '21'
           cache: maven
-          cache-dependency-path: backend/pom.xml
+          cache-dependency-path: backend/**/pom.xml
       - name: Comprobar Docker
         run: docker info
       - name: Ejecutar pruebas PostgreSQL aisladas
-        run: mvn --batch-mode --no-transfer-progress '-Dtest=*Postgres*IT' -Djacoco.skip=true test
+        run: mvn --batch-mode --no-transfer-progress -pl monolito '-Dtest=*Postgres*IT' -Djacoco.skip=true test
       - name: Publicar resultados PostgreSQL
         if: always()
         uses: actions/upload-artifact@v7
         with:
           name: postgres-informes
-          path: backend/target/surefire-reports/
+          path: backend/monolito/target/surefire-reports/
           if-no-files-found: warn
 
   frontend:
@@ -98,7 +99,7 @@ jobs:
           distribution: temurin
           java-version: '21'
           cache: maven
-          cache-dependency-path: backend/pom.xml
+          cache-dependency-path: backend/**/pom.xml
       - uses: actions/setup-node@v7
         with:
           node-version: '24'
@@ -136,7 +137,7 @@ jobs:
           distribution: temurin
           java-version: '21'
           cache: maven
-          cache-dependency-path: backend/pom.xml
+          cache-dependency-path: backend/**/pom.xml
       - uses: actions/setup-node@v7
         with:
           node-version: '24'
@@ -154,7 +155,7 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: backend-jar
-          path: backend/target/backend-0.0.1-SNAPSHOT.jar
+          path: backend/monolito/target/monolito-0.0.1-SNAPSHOT.jar
           if-no-files-found: error
       - name: Publicar frontend compilado
         uses: actions/upload-artifact@v7

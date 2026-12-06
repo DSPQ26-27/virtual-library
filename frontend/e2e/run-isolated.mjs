@@ -84,7 +84,7 @@ try {
   for (const key of Object.keys(env)) if (/^SPRING_FLYWAY_(URL|USER|PASSWORD)$/i.test(key)) delete env[key];
   delete env.JAVA_TOOL_OPTIONS; delete env.JDK_JAVA_OPTIONS; delete env.SPRING_APPLICATION_JSON;
   const backendProcess = start(process.platform === 'win32' ? 'mvn.cmd' : 'mvn',
-    [`-Dmaven.repo.local=${path.join(process.env.USERPROFILE || process.env.HOME, '.m2', 'repository')}`, 'spring-boot:run', '-q'], { cwd: backend, env });
+    [`-Dmaven.repo.local=${path.join(process.env.USERPROFILE || process.env.HOME, '.m2', 'repository')}`, '-pl', 'monolito', 'spring-boot:run', '-q'], { cwd: backend, env });
   await ready(`http://127.0.0.1:${backendPort}/api/health`, backendProcess, /Started BackendApplication/);
   execFileSync('docker', ['exec', '-i', containerId, 'psql', '-X', '-v', 'ON_ERROR_STOP=1', '-U', 'e2e_user', '-d', 'biblioteca_e2e'], {
     input: `INSERT INTO libros (titulo, autor, categoria) SELECT 'E2E Pagina ' || lpad(i::text, 2, '0'), 'Autor E2E', 'Categoria E2E' FROM generate_series(1, 25) i;

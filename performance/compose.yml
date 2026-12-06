@@ -15,8 +15,8 @@ services:
     networks: [perf]
   backend:
     build:
-      context: ../backend/target
-      dockerfile: ../../performance/Dockerfile
+      context: ../backend/monolito/target
+      dockerfile: ../../../performance/Dockerfile
     environment:
       SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/biblioteca_performance
       SPRING_DATASOURCE_USERNAME: perf_user
