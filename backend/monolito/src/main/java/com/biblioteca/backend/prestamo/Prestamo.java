@@ -1,7 +1,6 @@
 package com.biblioteca.backend.prestamo;
 
 import com.biblioteca.backend.catalogo.Ejemplar;
-import com.biblioteca.backend.usuario.Usuario;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -34,9 +33,9 @@ public class Prestamo {
     @JoinColumn(name = "ejemplar_id", nullable = false)
     private Ejemplar ejemplar;
 
-    @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "usuario_id", nullable = false)
-    private Usuario usuario;
+    /** Id del estudiante en el servicio de Usuarios: sin clave foránea, la tabla no es de este servicio. */
+    @Column(name = "usuario_id", nullable = false)
+    private Long usuarioId;
 
     @Column(name = "fecha_prestamo", nullable = false)
     private LocalDateTime fechaPrestamo;
@@ -57,9 +56,9 @@ public class Prestamo {
 
     protected Prestamo() {}
 
-    public Prestamo(Ejemplar ejemplar, Usuario usuario) {
+    public Prestamo(Ejemplar ejemplar, long usuarioId) {
         this.ejemplar = ejemplar;
-        this.usuario = usuario;
+        this.usuarioId = usuarioId;
         this.fechaPrestamo = LocalDateTime.now();
         this.fechaVencimiento = fechaPrestamo.plusDays(DIAS_PRESTAMO);
         this.estado = EstadoPrestamo.ACTIVO;
@@ -67,7 +66,7 @@ public class Prestamo {
 
     public Long getId() { return id; }
     public Ejemplar getEjemplar() { return ejemplar; }
-    public Usuario getUsuario() { return usuario; }
+    public Long getUsuarioId() { return usuarioId; }
     public LocalDateTime getFechaPrestamo() { return fechaPrestamo; }
     public LocalDateTime getFechaDevolucion() { return fechaDevolucion; }
     public LocalDateTime getFechaVencimiento() { return fechaVencimiento; }

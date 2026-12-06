@@ -1,6 +1,6 @@
 package com.biblioteca.backend.prestamo;
 
-import com.biblioteca.backend.auth.LibraryUserDetails;
+import com.biblioteca.comun.seguridad.UsuarioAutenticado;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.enums.ParameterIn;
@@ -39,7 +39,7 @@ public class PrestamoController {
     })
     @GetMapping("/mios")
     public MisPrestamosResponse misPrestamos(
-            @Parameter(hidden = true) @AuthenticationPrincipal LibraryUserDetails usuario) {
+            @Parameter(hidden = true) @AuthenticationPrincipal UsuarioAutenticado usuario) {
         return prestamos.misPrestamos(usuario.getId());
     }
 
@@ -56,7 +56,7 @@ public class PrestamoController {
     })
     @PostMapping
     public ResponseEntity<PrestamoResponse> prestar(
-            @Parameter(hidden = true) @AuthenticationPrincipal LibraryUserDetails usuario,
+            @Parameter(hidden = true) @AuthenticationPrincipal UsuarioAutenticado usuario,
             @Valid @RequestBody PrestamoRequest datos) {
         PrestamoResponse prestamo = prestamos.prestar(usuario.getId(), datos.libroId());
         return ResponseEntity.status(HttpStatus.CREATED).body(prestamo);
@@ -77,7 +77,7 @@ public class PrestamoController {
     @PostMapping("/{id}/devolucion")
     public ResponseEntity<DevolucionResponse> devolver(
             @Parameter(description = "Identificador del préstamo", required = true) @PathVariable Long id,
-            @Parameter(hidden = true) @AuthenticationPrincipal LibraryUserDetails usuario) {
+            @Parameter(hidden = true) @AuthenticationPrincipal UsuarioAutenticado usuario) {
         return ResponseEntity.ok(prestamos.devolver(usuario.getId(), id));
     }
 
@@ -99,7 +99,7 @@ public class PrestamoController {
     @PostMapping("/{id}/renovacion")
     public RenovacionResponse renovar(
             @Parameter(description = "Identificador del préstamo", required = true) @PathVariable Long id,
-            @Parameter(hidden = true) @AuthenticationPrincipal LibraryUserDetails usuario) {
+            @Parameter(hidden = true) @AuthenticationPrincipal UsuarioAutenticado usuario) {
         return prestamos.renovar(usuario.getId(), id);
     }
 }

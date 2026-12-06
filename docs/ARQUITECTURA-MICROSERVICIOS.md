@@ -8,14 +8,14 @@
 | Pregunta | Decisión |
 |---|---|
 | Servicios | **Gateway**, **Usuarios**, **Catálogo**, **Préstamos**, **Importación** |
-| Persistencia | Un contenedor PostgreSQL 17 con **una base de datos y un usuario por servicio** (`usuarios_db`, `catalogo_db`, `prestamos_db`, `importacion_db`). Ningún servicio lee tablas de otro. |
+| Persistencia | Un contenedor PostgreSQL 17 con **una sola base de datos `biblioteca` y un esquema por servicio** (`usuarios`, `catalogo`, `prestamos`, `importacion`). Cada servicio tiene su propio rol, con privilegios solo sobre su esquema, y su propio historial de Flyway. Ningún servicio lee tablas de otro. |
 | Asignación atómica de ejemplares | **Préstamos es la autoridad de la disponibilidad.** Guarda su propia copia de los ejemplares (`ejemplares_circulacion`) y hace préstamo, devolución, renovación y FIFO en **una transacción local**, igual que hoy. |
 | Sincronización con Catálogo | Catálogo da de alta y retira ejemplares llamando a Préstamos (PUT idempotente). Préstamos devuelve el estado PRESTADO/DISPONIBLE a Catálogo con un **outbox** en su base de datos y un envío programado. |
 | Autenticación | Usuarios emite un **JWT en cookie HttpOnly**. Gateway y servicios lo validan con un módulo común. Las llamadas internas usan `/internal/**` con un token compartido y el Gateway las bloquea desde fuera. |
 | Comunicación | REST síncrono con `RestClient` y timeouts cortos. Ningún broker de mensajes. |
 | Contenedores | Un contenedor por servicio más Postgres y frontend, en la red `biblioteca-net`. Solo se publican el Gateway (8080) y el frontend (5173). Ver sección 11. |
 | Datos comunes del equipo | Datos reproducibles desde el repositorio: Flyway para esquema y datos de prueba, importación automática de los 100 000 libros desde el zip versionado. Base de datos en la nube solo como entorno de demo opcional. Ver sección 12. |
-| Plan B (mitad de sprint) | Catálogo y Préstamos comparten base de datos (`circulacion_db`). El código sigue separado en dos servicios. |
+| Plan B (mitad de sprint) | Catálogo y Préstamos comparten un esquema (`circulacion`). El código sigue separado en dos servicios. |
 
 Se descartan dos alternativas (sección 5): fusionar Catálogo y Préstamos en un solo servicio desde el principio, y una saga de reserva con compensación entre los dos servicios.
 
@@ -64,13 +64,21 @@ graph TD
   PR -.->|outbox: estado ejemplares| CA
   CA -->|alta/retirada ejemplar y libro| PR
   IM -->|lotes de libros| CA
-  US --- DBU[(usuarios_db)]
-  CA --- DBC[(catalogo_db)]
-  PR --- DBP[(prestamos_db)]
-  IM --- DBI[(importacion_db)]
+  subgraph BD["PostgreSQL: base biblioteca"]
+    DBU[(esquema usuarios)]
+    DBC[(esquema catalogo)]
+    DBP[(esquema prestamos)]
+    DBI[(esquema importacion)]
+  end
+  US --- DBU
+  CA --- DBC
+  PR --- DBP
+  IM --- DBI
 ```
 
 Línea continua: llamada síncrona. Línea discontinua: envío asíncrono desde el outbox.
+
+**Una base, un esquema por servicio.** Todos los servicios usan la misma base `biblioteca`, pero cada uno se conecta con su propio rol (`usuarios_user`, `catalogo_user`, `prestamos_user`, `importacion_user`), que es dueño de su esquema y no tiene `USAGE` sobre los demás. Así PostgreSQL impide que un servicio lea o escriba las tablas de otro, igual que con bases separadas, pero con un solo contenedor, una sola copia de seguridad y menos memoria en los portátiles y en CI. Cada servicio lleva su propio historial de Flyway dentro de su esquema (`spring.flyway.schemas`, `spring.flyway.default-schema` y `spring.jpa.properties.hibernate.default_schema` apuntando a él). El script `docker/postgres/init/01-esquemas-y-roles.sh` crea esquemas y roles la primera vez que se crea el volumen.
 
 | Servicio | Paquetes actuales | Tablas que posee | Historias del sprint |
 |---|---|---|---|
@@ -82,7 +90,7 @@ Línea continua: llamada síncrona. Línea discontinua: envío asíncrono desde 
 
 Reglas:
 
-- Un servicio solo escribe y lee su base de datos. Las referencias a otro servicio son IDs sin clave foránea (`prestamos.usuario_id`, `solicitudes_espera.libro_id`).
+- Un servicio solo escribe y lee su esquema. Las referencias a otro servicio son IDs sin clave foránea (`prestamos.usuario_id`, `solicitudes_espera.libro_id`).
 - Se valida que el ID existe en el momento de escribir, llamando al servicio dueño.
 - La única FK que cruza tablas del dominio de Préstamos es `prestamos.ejemplar_id → ejemplares_circulacion.ejemplar_id`, que es local.
 
@@ -97,15 +105,15 @@ La propuesta separa los dos significados de «ejemplar»:
 - **Ficha del ejemplar** (código, libro, activo): la gestiona el bibliotecario en **Catálogo**.
 - **Circulación del ejemplar** (prestable, prestado, retirado): la decide **Préstamos**, que guarda una fila por ejemplar en `ejemplares_circulacion`.
 
-Así préstamo, devolución, renovación, alta en espera y asignación FIFO siguen siendo **una sola transacción local en `prestamos_db`**, con el mismo bloqueo `coordinacion_prestamos` y el mismo índice V10. Los tests de concurrencia actuales (`AsignacionFifoTests` y similares) se mueven casi sin cambios.
+Así préstamo, devolución, renovación, alta en espera y asignación FIFO siguen siendo **una sola transacción local en el esquema `prestamos`**, con el mismo bloqueo `coordinacion_prestamos` y el mismo índice V10. Los tests de concurrencia actuales (`AsignacionFifoTests` y similares) se mueven casi sin cambios.
 
 Las escrituras que cruzan servicios son raras (alta o retirada de un ejemplar o libro, por un bibliotecario) y se hacen con PUT idempotentes.
 
-### 4.2 Esquema en `prestamos_db`
+### 4.2 Tablas del esquema `prestamos`
 
 ```sql
 CREATE TABLE ejemplares_circulacion (
-    ejemplar_id    BIGINT PRIMARY KEY,          -- mismo id que catalogo_db.ejemplares
+    ejemplar_id    BIGINT PRIMARY KEY,          -- mismo id que catalogo.ejemplares
     libro_id       BIGINT NOT NULL,
     activo         BOOLEAN NOT NULL DEFAULT TRUE,
     libro_retirado BOOLEAN NOT NULL DEFAULT FALSE,
@@ -189,7 +197,7 @@ Consecuencia: la vista DISPONIBLES puede ir hasta unos segundos por detrás. Es 
 
 | Invariante | Dónde se garantiza | Test |
 |---|---|---|
-| Un ejemplar, como mucho un préstamo activo | Índice V10 en `prestamos_db` | Testcontainers, préstamos concurrentes (se reutiliza) |
+| Un ejemplar, como mucho un préstamo activo | Índice V10 en el esquema `prestamos` | Testcontainers, préstamos concurrentes (se reutiliza) |
 | Máx. 5 activos, sin vencidos | Transacción local con bloqueo global | Tests actuales movidos a `prestamos-service` |
 | FIFO por `fecha_solicitud, id` | Transacción local | `AsignacionFifoTests` movido; Usuarios simulado con WireMock |
 | No se retira un ejemplar prestado | Préstamos responde 409 | Test de contrato Catálogo ↔ Préstamos |
@@ -280,7 +288,7 @@ Herramientas: `RestClient` con interfaces `@HttpExchange` de Spring Framework 7 
 
 Si en la revisión de mitad de sprint la sincronización Catálogo ↔ Préstamos no funciona:
 
-- Catálogo y Préstamos apuntan a la **misma base de datos** (`circulacion_db`), cada uno con su usuario y su historial de Flyway (`flyway.table` distinta).
+- Catálogo y Préstamos usan el **mismo esquema** (`circulacion`), cada uno con su rol y su historial de Flyway (`flyway.table` distinta).
 - Préstamos sigue usando `ejemplares_circulacion`, pero Catálogo lee el estado directamente de esa tabla (solo lectura) en lugar del outbox.
 - Las llamadas `/internal/circulacion/**` se mantienen.
 - Usuarios, Importación y el Gateway no cambian. La presentación lo explica como decisión consciente (diapositiva 8).
@@ -328,9 +336,11 @@ Cambios de código inevitables al mover:
 
 ### 10.3 Flyway por servicio
 
-- Cada servicio tiene su base de datos y **empieza su historial en V1**. Las migraciones actuales se consolidan en pocos scripts por servicio y se quitan las FK que cruzan servicios.
+- Cada servicio tiene su esquema dentro de la base `biblioteca` y **empieza su historial en V1** (`flyway_schema_history` dentro de su esquema). Las migraciones actuales se consolidan en pocos scripts por servicio y se quitan las FK que cruzan servicios.
+- Hecho para Usuarios (#101): `usuarios-service` tiene `V1__crear_usuarios.sql` (consolida V1 y V2 del monolito) en el esquema `usuarios` y los usuarios de ejemplo en `db/seed/R__usuarios_desarrollo.sql`, que solo se cargan con el perfil `dev`. El monolito añade `V14__desacoplar_usuarios` (migración Java, válida en H2 y PostgreSQL) que quita las FK de `prestamos` y `solicitudes_espera` hacia `usuarios`, pero **no borra la tabla** hasta haber copiado los datos.
+- Mientras Catálogo y Préstamos no se extraigan, el monolito usa en Docker el esquema de transición `monolito` con el rol `monolito_user`.
 - Las migraciones solo de PostgreSQL (V6 con `pg_trgm`, V10 índice parcial) siguen en `db/vendor/postgresql`, como ahora, para que los tests con H2 funcionen.
-- Paso de los datos que ya existen: un script de un solo uso (`scripts/migrar-a-microservicios.ps1`) que hace `pg_dump --data-only --table=...` de la base de datos del monolito y lo carga en cada base de datos nueva. Después rellena `ejemplares_circulacion` desde `ejemplares` con la sincronización del punto 4.5.
+- Paso de los datos que ya existen: scripts de un solo uso que copian cada tabla de la base del monolito al esquema de su servicio conservando los ids. Para Usuarios ya existen `scripts/migrar-usuarios.ps1` (entre contenedores: `\copy` a CSV, `docker cp` e `INSERT ... ON CONFLICT DO NOTHING`, y recoloca la secuencia) y `scripts/migrar-usuarios.sql` (cuando las dos tablas están en la misma base). Después rellena `ejemplares_circulacion` desde `ejemplares` con la sincronización del punto 4.5.
 
 ## 11. Contenedores y cómo se conectan
 
@@ -374,11 +384,14 @@ ENTRYPOINT ["java", "-XX:MaxRAMPercentage=75", "-jar", "/app/app.jar"]
 
 ### 11.3 `compose.yml` (esquema)
 
+> **Implementado hasta ahora (#100, #101):** `compose.microservicios.yml` con `postgres` (base `biblioteca` y script de esquemas y roles), `usuarios` (8081), `monolito` (8082, catálogo + préstamos) y `gateway` (8080, único puerto publicado junto con 5432 en `127.0.0.1`). Va en un fichero aparte para no romper `compose.yml`, que siguen usando el monolito en local, las pruebas de rendimiento y los scripts de importación. Las imágenes se construyen con un único `backend/Dockerfile` parametrizado (`--build-arg MODULO=...`). El esquema de abajo es el destino final, con los cuatro servicios.
+
 ```yaml
 services:
   postgres:
     image: postgres:17
     environment:
+      POSTGRES_DB: biblioteca
       POSTGRES_PASSWORD: ${POSTGRES_ADMIN_PASSWORD:?}
       USUARIOS_DB_PASSWORD: ${USUARIOS_DB_PASSWORD:?}
       CATALOGO_DB_PASSWORD: ${CATALOGO_DB_PASSWORD:?}
@@ -386,7 +399,7 @@ services:
       IMPORTACION_DB_PASSWORD: ${IMPORTACION_DB_PASSWORD:?}
     volumes:
       - pgdata:/var/lib/postgresql/data
-      - ./docker/postgres/init:/docker-entrypoint-initdb.d:ro   # crea 4 BD y 4 usuarios
+      - ./docker/postgres/init:/docker-entrypoint-initdb.d:ro   # crea los esquemas y un rol por servicio
     ports: ["127.0.0.1:5432:5432"]
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U postgres"]
@@ -397,7 +410,7 @@ services:
   usuarios:
     build: { context: ./backend, dockerfile: usuarios-service/Dockerfile }
     environment:
-      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/usuarios_db
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/biblioteca   # esquema usuarios (hibernate.default_schema + flyway.schemas)
       SPRING_DATASOURCE_USERNAME: usuarios_user
       SPRING_DATASOURCE_PASSWORD: ${USUARIOS_DB_PASSWORD}
       JWT_SECRET: ${JWT_SECRET:?}
@@ -408,7 +421,7 @@ services:
   catalogo:
     build: { context: ./backend, dockerfile: catalogo-service/Dockerfile }
     environment:
-      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/catalogo_db
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/biblioteca   # esquema catalogo (hibernate.default_schema + flyway.schemas)
       SPRING_DATASOURCE_USERNAME: catalogo_user
       SPRING_DATASOURCE_PASSWORD: ${CATALOGO_DB_PASSWORD}
       JWT_SECRET: ${JWT_SECRET}
@@ -420,7 +433,7 @@ services:
   prestamos:
     build: { context: ./backend, dockerfile: prestamos-service/Dockerfile }
     environment:
-      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/prestamos_db
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/biblioteca   # esquema prestamos (hibernate.default_schema + flyway.schemas)
       SPRING_DATASOURCE_USERNAME: prestamos_user
       SPRING_DATASOURCE_PASSWORD: ${PRESTAMOS_DB_PASSWORD}
       JWT_SECRET: ${JWT_SECRET}
@@ -433,7 +446,7 @@ services:
   importacion:
     build: { context: ./backend, dockerfile: importacion-service/Dockerfile }
     environment:
-      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/importacion_db
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/biblioteca   # esquema importacion (hibernate.default_schema + flyway.schemas)
       SPRING_DATASOURCE_USERNAME: importacion_user
       SPRING_DATASOURCE_PASSWORD: ${IMPORTACION_DB_PASSWORD}
       JWT_SECRET: ${JWT_SECRET}
@@ -478,13 +491,13 @@ Orden de arranque: `postgres` (sano) → `usuarios`, `catalogo`, `prestamos` en 
 
 Las variables (`JWT_SECRET`, `INTERNAL_TOKEN`, contraseñas) van en un `.env` que **no se sube** (ya está en `.gitignore`). Se sube un `.env.example` con todos los nombres.
 
-`docker/postgres/init/01-crear-bases.sh` crea `usuarios_db`, `catalogo_db`, `prestamos_db`, `importacion_db` y un usuario dueño de cada una. Postgres solo lo ejecuta la primera vez que se crea el volumen.
+`docker/postgres/init/01-esquemas-y-roles.sh` crea en la base `biblioteca` los esquemas `usuarios`, `catalogo`, `prestamos`, `importacion` (y `monolito` durante la transición) y un rol dueño de cada uno, sin acceso a los demás. Un rol sin contraseña en el `.env` se crea con `NOLOGIN`. Postgres solo lo ejecuta la primera vez que se crea el volumen.
 
 ### 11.4 Cómo se conectan
 
 **Frontend → Gateway.** El navegador solo habla con `http://localhost:5173` (Nginx), que reenvía `/api/**` al Gateway. En desarrollo con `npm run dev`, el proxy de Vite sigue apuntando a `http://localhost:8080`, que ahora es el Gateway. El frontend no cambia de URL.
 
-**Gateway → servicios.** Rutas en `gateway/src/main/resources/application.yml`:
+**Gateway → servicios.** Implementado ahora en `gateway/.../RutasGateway.java` (Spring Cloud Gateway Server Web MVC, rutas en Java): `/internal/**` → 404, `GET /api/health` propio, `/api/auth/**` y `/api/usuarios/**` → Usuarios y el resto de `/api/**`, `/v3/api-docs` y Swagger → monolito (`SERVICIOS_MONOLITO_URL`). Cuando se extraigan Catálogo y Préstamos, el destino final será:
 
 ```yaml
 spring.cloud.gateway.server.webmvc.routes:
@@ -517,6 +530,26 @@ public interface UsuariosClient {
 Un `@Configuration` crea estos clientes con `RestClient` usando `SERVICIOS_USUARIOS_URL`, timeouts (1 s conexión, 2 s lectura, sección 8) y un interceptor que añade `X-Internal-Token: ${INTERNAL_TOKEN}`. En los tests, la URL apunta a WireMock.
 
 **Ejecutar un servicio desde el IDE.** Un `compose.dev.yml` publica `127.0.0.1:8081-8084`. Así se puede levantar todo con Docker menos el servicio en el que se trabaja, que se arranca desde el IDE con el perfil `local` (URLs `http://localhost:808x`).
+
+### 11.5 Cómo arrancar el estado actual (#100, #101)
+
+Con Docker (todo en contenedores, gateway en `http://localhost:8080`):
+
+```powershell
+docker compose -f compose.microservicios.yml up --build
+```
+
+Necesita en `.env` `JWT_SECRET`, `INTERNAL_TOKEN`, `POSTGRES_ADMIN_PASSWORD`, `USUARIOS_DB_PASSWORD` y `MONOLITO_DB_PASSWORD` (ver `.env.example`). Usuarios arranca con el perfil `dev` (usuarios de ejemplo); se cambia con `USUARIOS_PERFIL`.
+
+Sin Docker para los servicios (PostgreSQL con la base `biblioteca` ya inicializada por el script), desde `backend`, cada uno en su terminal y con las mismas variables `JWT_SECRET` e `INTERNAL_TOKEN`:
+
+```powershell
+.\mvnw.cmd -pl usuarios-service -am spring-boot:run   # 8081 (USUARIOS_DB_PASSWORD; perfil dev opcional)
+.\mvnw.cmd -pl monolito -am spring-boot:run           # 8082 (SPRING_DATASOURCE_URL=...?currentSchema=monolito,public, usuario monolito_user)
+.\mvnw.cmd -pl gateway spring-boot:run                # 8080
+```
+
+El frontend (`npm run dev`) no cambia: su proxy sigue apuntando a `http://localhost:8080`.
 
 ## 12. Trabajar con datos comunes en el equipo
 
@@ -559,11 +592,11 @@ B resuelve el problema real («cada uno tiene datos distintos») sin crear otros
 Cómo queda:
 
 1. `docker compose up` crea las cuatro bases de datos y cada servicio aplica sus migraciones `V__` y, con el perfil `dev`, sus `R__` (usuarios y ejemplares de prueba idénticos para todos).
-2. `docker compose --profile seed up catalogo-seed` descomprime `catalogo/catalogo_100k.zip` y ejecuta la importación contra `catalogo_db` **solo si faltan libros**, así que se puede repetir sin miedo. Después llama a la sincronización de Préstamos (punto 4.5). Sustituye a `importar_catalogo_100k.ps1`, que obliga a hacer `docker cp` a mano y solo funciona en Windows.
+2. `docker compose --profile seed up catalogo-seed` descomprime `catalogo/catalogo_100k.zip` y ejecuta la importación contra el esquema `catalogo` **solo si faltan libros**, así que se puede repetir sin miedo. Después llama a la sincronización de Préstamos (punto 4.5). Sustituye a `importar_catalogo_100k.ps1`, que obliga a hacer `docker cp` a mano y solo funciona en Windows.
 3. Para volver a empezar: `docker compose down -v` y repetir. Todos vuelven al mismo punto.
 4. Regla del equipo: **si un dato tiene que verlo otro compañero, va en el repositorio**, no se crea a mano.
 
-Si más adelante queréis una URL común para enseñar el proyecto, se añade la opción C con Neon (cabe en 1 GB; comprobadlo con `SELECT pg_size_pretty(pg_database_size('catalogo_db'))`).
+Si más adelante queréis una URL común para enseñar el proyecto, se añade la opción C con Neon (cabe en 1 GB; comprobadlo con `SELECT pg_size_pretty(pg_database_size('biblioteca'))`).
 
 ### 12.5 Reglas de seguridad con Flyway
 
@@ -589,5 +622,5 @@ Reparto orientativo según roles: I1 Préstamos y contratos, I4 Usuarios/JWT y a
 
 1. ¿Préstamo de un libro inexistente: 404 (llamando a Catálogo) o el mismo error que «sin ejemplares»?
 2. Nombre único del rol estudiante (`STUDENT` en seguridad, `ESTUDIANTE` en la tabla).
-3. ¿Una base de datos por servicio dentro de un solo contenedor (propuesto) o un contenedor por servicio? El primero consume menos memoria en los portátiles y en CI.
+3. ~~¿Una base de datos por servicio o un contenedor por servicio?~~ Decidido: un solo contenedor con una base `biblioteca` y un esquema y un rol por servicio (sección 3).
 4. ¿Hace falta una base de datos compartida en la nube para la demo (opción C de la sección 12) o basta con datos reproducibles en local?

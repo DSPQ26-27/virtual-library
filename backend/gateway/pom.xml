@@ -10,5 +10,40 @@
 	<artifactId>gateway</artifactId>
 	<packaging>jar</packaging>
 	<name>gateway</name>
-	<description>API Gateway (Spring Cloud Gateway) de la arquitectura de microservicios. Esqueleto vacío (issue #99): todavía sin código.</description>
+	<description>API Gateway (Spring Cloud Gateway Server Web MVC): punto de entrada único en el puerto 8080
+		que enruta /api/auth y /api/usuarios al servicio de Usuarios y el resto de /api al monolito.</description>
+
+	<properties>
+		<spring-boot.run.skip>false</spring-boot.run.skip>
+	</properties>
+
+	<dependencies>
+		<dependency>
+			<groupId>org.springframework.cloud</groupId>
+			<artifactId>spring-cloud-starter-gateway-server-webmvc</artifactId>
+		</dependency>
+		<dependency>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-starter-actuator</artifactId>
+		</dependency>
+		<dependency>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-starter-webmvc</artifactId>
+		</dependency>
+
+		<dependency>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-starter-webmvc-test</artifactId>
+			<scope>test</scope>
+		</dependency>
+	</dependencies>
+
+	<build>
+		<plugins>
+			<plugin>
+				<groupId>org.springframework.boot</groupId>
+				<artifactId>spring-boot-maven-plugin</artifactId>
+			</plugin>
+		</plugins>
+	</build>
 </project>

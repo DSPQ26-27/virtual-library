@@ -1,10 +1,10 @@
 package com.biblioteca.backend.prestamo;
 
-import com.biblioteca.backend.auth.LibraryUserDetails;
 import com.biblioteca.backend.catalogo.*;
 import com.biblioteca.backend.espera.SolicitudEspera;
 import com.biblioteca.backend.espera.SolicitudEsperaRepository;
-import com.biblioteca.backend.usuario.*;
+import com.biblioteca.backend.usuarios.EstadoUsuario;
+import com.biblioteca.backend.usuarios.UsuariosFalsos;
 import jakarta.persistence.EntityManager;
 import java.time.LocalDateTime;
 import java.util.List;
@@ -39,7 +39,7 @@ class RenovacionIntegrationTests {
     @Autowired MockMvc mvc;
     @Autowired PrestamoService servicio;
     @Autowired PrestamoRepository prestamos;
-    @Autowired UsuarioRepository usuarios;
+    @Autowired UsuariosFalsos usuarios;
     @Autowired LibroRepository libros;
     @Autowired EjemplarRepository ejemplares;
     @Autowired SolicitudEsperaRepository espera;
@@ -47,31 +47,27 @@ class RenovacionIntegrationTests {
     @Autowired EntityManager entityManager;
     @Autowired PlatformTransactionManager manager;
 
-    record Datos(Usuario estudiante, Usuario otro, Long libro, Long ejemplar, Long prestamo) {}
+    record Datos(EstadoUsuario estudiante, EstadoUsuario otro, Long libro, Long ejemplar, Long prestamo) {}
 
-    private Usuario estudiante() {
-        Usuario usuario = new Usuario();
-        usuario.setNombre("Renovación");
-        usuario.setEmail(UUID.randomUUID() + "@example.com");
-        usuario.setPasswordHash("hash");
-        return usuarios.saveAndFlush(usuario);
+    private EstadoUsuario estudiante() {
+        return usuarios.estudiante();
     }
 
     private Datos crear() {
-        Usuario estudiante = estudiante();
-        Usuario otro = estudiante();
+        EstadoUsuario estudiante = estudiante();
+        EstadoUsuario otro = estudiante();
         Libro libro = libros.saveAndFlush(new Libro(null, "Renovación", "Autor", null, "Pruebas", 2020));
         Ejemplar ejemplar = new Ejemplar(libro, UUID.randomUUID().toString());
         ejemplar.prestar();
         ejemplares.saveAndFlush(ejemplar);
-        Prestamo prestamo = prestamos.saveAndFlush(new Prestamo(ejemplar, estudiante));
+        Prestamo prestamo = prestamos.saveAndFlush(new Prestamo(ejemplar, estudiante.id()));
         entityManager.clear();
         return new Datos(estudiante, otro, libro.getId(), ejemplar.getId(), prestamo.getId());
     }
 
-    private ResultActions renovar(Usuario usuario, Long prestamoId) throws Exception {
+    private ResultActions renovar(EstadoUsuario usuario, Long prestamoId) throws Exception {
         return mvc.perform(post("/api/prestamos/" + prestamoId + "/renovacion")
-            .with(user(new LibraryUserDetails(usuario))).with(csrf()));
+            .cookie(usuarios.sesion(usuario)).with(csrf()));
     }
 
     private Prestamo releer(Datos d) {
@@ -82,7 +78,7 @@ class RenovacionIntegrationTests {
 
     private void solicitud(Datos d, String estado) {
         SolicitudEspera solicitud = espera.saveAndFlush(new SolicitudEspera(
-            libros.findById(d.libro()).orElseThrow(), d.otro()));
+            libros.findById(d.libro()).orElseThrow(), d.otro().id()));
         jdbc.update("UPDATE solicitudes_espera SET estado = ? WHERE id = ?", estado, solicitud.getId());
         entityManager.clear();
     }
@@ -102,7 +98,7 @@ class RenovacionIntegrationTests {
             assertEquals(numero, guardado.getNumeroRenovaciones());
             assertEquals(vencimiento.plusDays(30L * numero), guardado.getFechaVencimiento());
             assertNull(guardado.getFechaDevolucion());
-            mvc.perform(get("/api/prestamos/mios").with(user(new LibraryUserDetails(d.estudiante()))))
+            mvc.perform(get("/api/prestamos/mios").cookie(usuarios.sesion(d.estudiante())))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.activos[0].numeroRenovaciones").value(numero));
         }
         renovar(d.estudiante(), d.prestamo()).andExpect(status().isConflict())
@@ -110,7 +106,7 @@ class RenovacionIntegrationTests {
         assertEquals(2, releer(d).getNumeroRenovaciones());
         assertEquals(vencimiento.plusDays(60), releer(d).getFechaVencimiento());
         assertEquals(EstadoEjemplar.PRESTADO, ejemplares.findById(d.ejemplar()).orElseThrow().getEstado());
-        mvc.perform(get("/api/prestamos/mios").with(user(new LibraryUserDetails(d.estudiante()))))
+        mvc.perform(get("/api/prestamos/mios").cookie(usuarios.sesion(d.estudiante())))
             .andExpect(status().isOk()).andExpect(jsonPath("$.activos[0].fechaVencimiento").isNotEmpty());
     }
 
@@ -144,7 +140,7 @@ class RenovacionIntegrationTests {
             entityManager.clear();
             assertEquals(1, ejemplares.findPrestables(d.libro()).size());
             assertTrue(ejemplares.findLibrosConEjemplarPrestable(List.of(d.libro())).contains(d.libro()));
-            assertEquals(EstadoPrestamo.CANCELADO, servicio.misPrestamos(d.estudiante().getId()).historial().getFirst().estado());
+            assertEquals(EstadoPrestamo.CANCELADO, servicio.misPrestamos(d.estudiante().id()).historial().getFirst().estado());
         }
     }
 
@@ -167,11 +163,11 @@ class RenovacionIntegrationTests {
         Datos d = crear();
         LocalDateTime vencimiento = releer(d).getFechaVencimiento();
         if (bloqueo.equals("INACTIVO")) {
-            jdbc.update("UPDATE usuarios SET activo = false WHERE id = ?", d.estudiante().getId());
+            usuarios.desactivar(d.estudiante().id());
         } else {
             Ejemplar otro = ejemplares.saveAndFlush(new Ejemplar(libros.findById(d.libro()).orElseThrow(), UUID.randomUUID().toString()));
             otro.prestar();
-            Prestamo vencido = prestamos.saveAndFlush(new Prestamo(otro, d.estudiante()));
+            Prestamo vencido = prestamos.saveAndFlush(new Prestamo(otro, d.estudiante().id()));
             LocalDateTime inicio = LocalDateTime.now().minusDays(60);
             jdbc.update("UPDATE prestamos SET fecha_prestamo = ?, fecha_vencimiento = ? WHERE id = ?",
                 inicio, inicio.plusDays(30), vencido.getId());
@@ -203,7 +199,7 @@ class RenovacionIntegrationTests {
         if (tipo.equals("RETIRADO")) otro.retirar();
         if (tipo.equals("PRESTADO")) otro.prestar();
         ejemplares.saveAndFlush(otro);
-        if (tipo.equals("CON_PRESTAMO_ACTIVO")) prestamos.saveAndFlush(new Prestamo(otro, d.otro()));
+        if (tipo.equals("CON_PRESTAMO_ACTIVO")) prestamos.saveAndFlush(new Prestamo(otro, d.otro().id()));
         entityManager.clear();
         renovar(d.estudiante(), d.prestamo()).andExpect(status().isConflict())
             .andExpect(jsonPath("$.codigo").value("LISTA_ESPERA_PENDIENTE"));
@@ -225,7 +221,7 @@ class RenovacionIntegrationTests {
         Datos d = crear();
         if (tipo.equals("OTRO_LIBRO")) {
             Libro otro = libros.saveAndFlush(new Libro(null, "Otro", "Autor", null, "Pruebas", 2020));
-            espera.saveAndFlush(new SolicitudEspera(otro, d.otro()));
+            espera.saveAndFlush(new SolicitudEspera(otro, d.otro().id()));
         } else {
             solicitud(d, tipo);
         }
@@ -273,7 +269,6 @@ class RenovacionIntegrationTests {
         jdbc.update("DELETE FROM prestamos WHERE ejemplar_id = ?", d.ejemplar());
         jdbc.update("DELETE FROM ejemplares WHERE libro_id = ?", d.libro());
         jdbc.update("DELETE FROM libros WHERE id = ?", d.libro());
-        jdbc.update("DELETE FROM usuarios WHERE id IN (?, ?)", d.estudiante().getId(), d.otro().getId());
     }
 
     @Test
@@ -285,7 +280,7 @@ class RenovacionIntegrationTests {
         var inicio = new CountDownLatch(1);
         Callable<String> renovar = () -> {
             if (!inicio.await(10, TimeUnit.SECONDS)) throw new IllegalStateException("Sin señal de inicio");
-            try { servicio.renovar(d.estudiante().getId(), d.prestamo()); return "OK"; }
+            try { servicio.renovar(d.estudiante().id(), d.prestamo()); return "OK"; }
             catch (RenovacionRechazadaException e) { return e.getCodigo(); }
         };
         try {
@@ -316,12 +311,12 @@ class RenovacionIntegrationTests {
         try {
             var renovacion = pool.submit(() -> {
                 if (!inicio.await(10, TimeUnit.SECONDS)) throw new IllegalStateException("Sin señal de inicio");
-                try { servicio.renovar(d.estudiante().getId(), d.prestamo()); return 1; }
+                try { servicio.renovar(d.estudiante().id(), d.prestamo()); return 1; }
                 catch (RenovacionRechazadaException e) { assertEquals("PRESTAMO_NO_ACTIVO", e.getCodigo()); return 0; }
             });
             var devolucion = pool.submit(() -> {
                 if (!inicio.await(10, TimeUnit.SECONDS)) throw new IllegalStateException("Sin señal de inicio");
-                return servicio.devolver(d.estudiante().getId(), d.prestamo());
+                return servicio.devolver(d.estudiante().id(), d.prestamo());
             });
             inicio.countDown();
             int numero = renovacion.get(20, TimeUnit.SECONDS);
@@ -345,7 +340,7 @@ class RenovacionIntegrationTests {
         LocalDateTime vencimiento = prestamos.findById(d.prestamo()).orElseThrow().getFechaVencimiento();
         try {
             assertThrows(IllegalStateException.class, () -> new TransactionTemplate(manager).executeWithoutResult(s -> {
-                servicio.renovar(d.estudiante().getId(), d.prestamo());
+                servicio.renovar(d.estudiante().id(), d.prestamo());
                 prestamos.flush();
                 throw new IllegalStateException("Fallo de prueba tras guardar");
             }));

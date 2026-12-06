@@ -1,0 +1,47 @@
+package com.biblioteca.comun.seguridad;
+
+import org.springframework.boot.autoconfigure.AutoConfiguration;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.context.annotation.Bean;
+
+/**
+ * Registra los componentes de seguridad común. Los filtros no se exponen como beans de tipo
+ * Filter para que el contenedor no los registre dos veces: se añaden con {@link SeguridadComun#aplicar}.
+ */
+@AutoConfiguration
+@EnableConfigurationProperties(SeguridadProperties.class)
+public class SeguridadComunAutoConfiguration {
+
+    @Bean
+    @ConditionalOnMissingBean
+    public JwtService jwtService(SeguridadProperties properties) {
+        return new JwtService(properties);
+    }
+
+    @Bean
+    @ConditionalOnMissingBean
+    public CookieJwt cookieJwt(SeguridadProperties properties) {
+        return new CookieJwt(properties);
+    }
+
+    @Bean
+    @ConditionalOnMissingBean
+    public TokensRevocados tokensRevocados() {
+        return new TokensRevocadosEnMemoria();
+    }
+
+    @Bean
+    @ConditionalOnMissingBean
+    public RespuestasErrorSeguridad respuestasErrorSeguridad() {
+        return new RespuestasErrorSeguridad();
+    }
+
+    @Bean
+    @ConditionalOnMissingBean
+    public SeguridadComun seguridadComun(JwtService jwtService, CookieJwt cookieJwt, TokensRevocados revocados,
+                                         RespuestasErrorSeguridad errores, SeguridadProperties properties) {
+        return new SeguridadComun(new JwtCookieAuthenticationFilter(jwtService, cookieJwt, revocados),
+            new InternalTokenFilter(properties.getInterno().getToken(), errores), errores);
+    }
+}

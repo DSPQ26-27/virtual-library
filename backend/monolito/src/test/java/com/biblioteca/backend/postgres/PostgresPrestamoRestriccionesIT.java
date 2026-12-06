@@ -6,8 +6,8 @@ import com.biblioteca.backend.catalogo.Libro;
 import com.biblioteca.backend.catalogo.LibroRepository;
 import com.biblioteca.backend.prestamo.Prestamo;
 import com.biblioteca.backend.prestamo.PrestamoRepository;
-import com.biblioteca.backend.usuario.Usuario;
-import com.biblioteca.backend.usuario.UsuarioRepository;
+import com.biblioteca.backend.usuarios.EstadoUsuario;
+import com.biblioteca.backend.usuarios.UsuariosFalsos;
 import jakarta.persistence.EntityManager;
 import java.sql.SQLException;
 import java.util.UUID;
@@ -29,7 +29,7 @@ class PostgresPrestamoRestriccionesIT {
     @Autowired DataSource dataSource;
     @Autowired JdbcTemplate jdbc;
     @Autowired PlatformTransactionManager manager;
-    @Autowired UsuarioRepository usuarios;
+    @Autowired UsuariosFalsos usuarios;
     @Autowired LibroRepository libros;
     @Autowired EjemplarRepository ejemplares;
     @Autowired PrestamoRepository prestamos;
@@ -43,15 +43,11 @@ class PostgresPrestamoRestriccionesIT {
         comprobarConexionAislada();
         datos = new TransactionTemplate(manager).execute(status -> {
             String clave = UUID.randomUUID().toString();
-            Usuario usuario = new Usuario();
-            usuario.setNombre("Prueba");
-            usuario.setEmail(clave + "@example.com");
-            usuario.setPasswordHash("hash");
-            usuarios.save(usuario);
+            EstadoUsuario usuario = usuarios.estudiante();
             Libro libro = libros.save(new Libro(null, "Libro de prueba", "Autor", null, null, 2020));
             Ejemplar ejemplar = ejemplares.save(new Ejemplar(libro, clave));
-            Prestamo prestamo = prestamos.saveAndFlush(new Prestamo(ejemplar, usuario));
-            return new Datos(usuario.getId(), libro.getId(), ejemplar.getId(), prestamo.getId());
+            Prestamo prestamo = prestamos.saveAndFlush(new Prestamo(ejemplar, usuario.id()));
+            return new Datos(usuario.id(), libro.getId(), ejemplar.getId(), prestamo.getId());
         });
     }
 
@@ -63,7 +59,6 @@ class PostgresPrestamoRestriccionesIT {
             jdbc.update("DELETE FROM prestamos WHERE ejemplar_id = ?", datos.ejemplar());
             jdbc.update("DELETE FROM ejemplares WHERE id = ?", datos.ejemplar());
             jdbc.update("DELETE FROM libros WHERE id = ?", datos.libro());
-            jdbc.update("DELETE FROM usuarios WHERE id = ?", datos.usuario());
         });
     }
 
@@ -96,8 +91,7 @@ class PostgresPrestamoRestriccionesIT {
         RuntimeException error = assertThrows(RuntimeException.class,
             () -> new TransactionTemplate(manager).executeWithoutResult(status -> {
                 Ejemplar ejemplar = entityManager.getReference(Ejemplar.class, datos.ejemplar());
-                Usuario usuario = entityManager.getReference(Usuario.class, datos.usuario());
-                prestamos.saveAndFlush(new Prestamo(ejemplar, usuario));
+                prestamos.saveAndFlush(new Prestamo(ejemplar, datos.usuario()));
             }));
         comprobarViolacionV10(error);
         assertEquals(1, contar("ACTIVO"));
@@ -110,7 +104,7 @@ class PostgresPrestamoRestriccionesIT {
             Prestamo anterior = prestamos.findById(datos.prestamo()).orElseThrow();
             anterior.devolver();
             prestamos.flush();
-            return prestamos.saveAndFlush(new Prestamo(anterior.getEjemplar(), anterior.getUsuario())).getId();
+            return prestamos.saveAndFlush(new Prestamo(anterior.getEjemplar(), anterior.getUsuarioId())).getId();
         });
         assertNotNull(nuevoId);
         assertNotEquals(datos.prestamo(), nuevoId);

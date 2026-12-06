@@ -22,6 +22,16 @@
 			<groupId>com.biblioteca</groupId>
 			<artifactId>comun-seguridad</artifactId>
 		</dependency>
+		<dependency>
+			<groupId>com.biblioteca</groupId>
+			<artifactId>usuarios-service</artifactId>
+			<version>${project.version}</version>
+		</dependency>
+		<dependency>
+			<groupId>com.biblioteca</groupId>
+			<artifactId>gateway</artifactId>
+			<version>${project.version}</version>
+		</dependency>
 	</dependencies>
 
 	<build>

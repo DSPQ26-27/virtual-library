@@ -19,7 +19,8 @@ import org.springframework.context.annotation.Import;
     "spring.flyway.url=jdbc:postgresql://127.0.0.1:1/no_conectar",
     "spring.flyway.user=no_conectar",
     "spring.flyway.password=no_conectar",
-    "spring.jpa.hibernate.ddl-auto=validate"
+    "spring.jpa.hibernate.ddl-auto=validate",
+    "seguridad.jwt.secret=secreto-jwt-de-pruebas-solo-para-tests-0123456789"
 })
 @Import(PostgresTestConfiguration.class)
 public @interface PostgresIntegrationTest {}

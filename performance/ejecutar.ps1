@@ -3,6 +3,8 @@ $ErrorActionPreference = 'Stop'
 Set-Location $PSScriptRoot
 $env:BIBLIOTECA_PERF_PROJECT = 'biblioteca-perf-' + [guid]::NewGuid().ToString('N')
 $env:PERF_DB_PASSWORD = [guid]::NewGuid().ToString('N')
+$env:PERF_JWT_SECRET = [guid]::NewGuid().ToString('N') + [guid]::NewGuid().ToString('N')
+$env:PERF_INTERNAL_TOKEN = [guid]::NewGuid().ToString('N')
 $listener = [System.Net.Sockets.TcpListener]::new([System.Net.IPAddress]::Loopback, 0)
 try {
     $listener.Start()
@@ -34,9 +36,11 @@ try {
     & docker compose -p $project -f compose.yml up -d --build
     if ($LASTEXITCODE -ne 0) { throw 'No se pudo arrancar el entorno aislado.' }
     $ready = $false
-    for ($i = 0; $i -lt 60; $i++) {
-        $logs = & docker logs "$project-backend-1" 2>&1 | Out-String
-        if ($logs -match 'Started BackendApplication') { $ready = $true; break }
+    $arranques = @{ backend = 'Started BackendApplication'; usuarios = 'Started UsuariosApplication'; gateway = 'Started GatewayApplication' }
+    for ($i = 0; $i -lt 90; $i++) {
+        $pendientes = @($arranques.Keys | Where-Object {
+            (& docker logs "$project-$_-1" 2>&1 | Out-String) -notmatch $arranques[$_] })
+        if ($pendientes.Count -eq 0) { $ready = $true; break }
         Start-Sleep -Seconds 2
     }
     if (!$ready) { throw 'El backend no terminó de arrancar.' }
@@ -59,5 +63,5 @@ try {
 } finally {
     & docker compose -p $project -f compose.yml down --rmi local
     if ($LASTEXITCODE -ne 0) { Write-Warning "No se pudo limpiar el proyecto exclusivo $project." }
-    Remove-Item Env:BIBLIOTECA_PERF_PROJECT, Env:BIBLIOTECA_PERF_URL, Env:BIBLIOTECA_PERF_EMAIL, Env:BIBLIOTECA_PERF_PASSWORD, Env:BIBLIOTECA_PERF_LIBROS, Env:BIBLIOTECA_PERF_USUARIOS, Env:PERF_DB_PASSWORD, Env:PERF_HTTP_PORT -ErrorAction SilentlyContinue
+    Remove-Item Env:BIBLIOTECA_PERF_PROJECT, Env:BIBLIOTECA_PERF_URL, Env:BIBLIOTECA_PERF_EMAIL, Env:BIBLIOTECA_PERF_PASSWORD, Env:BIBLIOTECA_PERF_LIBROS, Env:BIBLIOTECA_PERF_USUARIOS, Env:PERF_DB_PASSWORD, Env:PERF_JWT_SECRET, Env:PERF_INTERNAL_TOKEN, Env:PERF_HTTP_PORT -ErrorAction SilentlyContinue
 }

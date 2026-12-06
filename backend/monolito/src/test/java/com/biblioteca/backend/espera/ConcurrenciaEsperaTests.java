@@ -2,7 +2,8 @@ package com.biblioteca.backend.espera;
 
 import com.biblioteca.backend.catalogo.*;
 import com.biblioteca.backend.prestamo.*;
-import com.biblioteca.backend.usuario.*;
+import com.biblioteca.backend.usuarios.EstadoUsuario;
+import com.biblioteca.backend.usuarios.UsuariosFalsos;
 import java.util.UUID;
 import java.util.concurrent.*;
 import org.junit.jupiter.api.Test;
@@ -19,7 +20,7 @@ import static org.junit.jupiter.api.Assertions.*;
 class ConcurrenciaEsperaTests {
     @Autowired PrestamoService prestamosService;
     @Autowired SolicitudEsperaService espera;
-    @Autowired UsuarioRepository usuarios;
+    @Autowired UsuariosFalsos usuarios;
     @Autowired LibroRepository libros;
     @Autowired EjemplarRepository ejemplares;
     @Autowired PrestamoRepository prestamos;
@@ -30,32 +31,28 @@ class ConcurrenciaEsperaTests {
     record Datos(Long propietario, Long primero, Long segundo, Long libro,
                  Long prestamoA, Long prestamoB, Long solicitudA, Long solicitudB) {}
 
-    private Usuario usuario() {
-        Usuario usuario = new Usuario();
-        usuario.setNombre("Prueba concurrente");
-        usuario.setEmail(UUID.randomUUID() + "@example.com");
-        usuario.setPasswordHash("hash");
-        return usuarios.saveAndFlush(usuario);
+    private EstadoUsuario usuario() {
+        return usuarios.estudiante();
     }
 
-    private Long prestamo(Libro libro, Usuario propietario) {
+    private Long prestamo(Libro libro, EstadoUsuario propietario) {
         Ejemplar ejemplar = new Ejemplar(libro, UUID.randomUUID().toString());
         ejemplar.prestar();
         ejemplares.saveAndFlush(ejemplar);
-        return prestamos.saveAndFlush(new Prestamo(ejemplar, propietario)).getId();
+        return prestamos.saveAndFlush(new Prestamo(ejemplar, propietario.id())).getId();
     }
 
     private Datos crear() {
         return new TransactionTemplate(manager).execute(status -> {
-            Usuario propietario = usuario();
-            Usuario primero = usuario();
-            Usuario segundo = usuario();
+            EstadoUsuario propietario = usuario();
+            EstadoUsuario primero = usuario();
+            EstadoUsuario segundo = usuario();
             Libro libro = libros.saveAndFlush(new Libro(null, "Concurrencia", "Autor", null, "Pruebas", 2020));
             Long prestamoA = prestamo(libro, propietario);
             Long prestamoB = prestamo(libro, propietario);
-            Long solicitudA = espera.apuntarse(primero.getId(), libro.getId()).id();
-            Long solicitudB = espera.apuntarse(segundo.getId(), libro.getId()).id();
-            return new Datos(propietario.getId(), primero.getId(), segundo.getId(), libro.getId(),
+            Long solicitudA = espera.apuntarse(primero.id(), libro.getId()).id();
+            Long solicitudB = espera.apuntarse(segundo.id(), libro.getId()).id();
+            return new Datos(propietario.id(), primero.id(), segundo.id(), libro.getId(),
                     prestamoA, prestamoB, solicitudA, solicitudB);
         });
     }
@@ -97,7 +94,6 @@ class ConcurrenciaEsperaTests {
             jdbc.update("DELETE FROM prestamos WHERE ejemplar_id IN (SELECT id FROM ejemplares WHERE libro_id = ?)", datos.libro());
             jdbc.update("DELETE FROM ejemplares WHERE libro_id = ?", datos.libro());
             jdbc.update("DELETE FROM libros WHERE id = ?", datos.libro());
-            jdbc.update("DELETE FROM usuarios WHERE id IN (?, ?, ?)", datos.propietario(), datos.primero(), datos.segundo());
         });
     }
 

@@ -4,36 +4,45 @@ import com.biblioteca.backend.catalogo.EjemplarRepository;
 import com.biblioteca.backend.catalogo.Libro;
 import com.biblioteca.backend.catalogo.LibroNoEncontradoException;
 import com.biblioteca.backend.catalogo.LibroRepository;
-import com.biblioteca.backend.usuario.Usuario;
-import com.biblioteca.backend.usuario.UsuarioRepository;
+import com.biblioteca.backend.usuarios.EstadoUsuario;
+import com.biblioteca.backend.usuarios.UsuarioNoValidoException;
+import com.biblioteca.backend.usuarios.UsuariosRemotos;
 import java.util.List;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 @Service
 public class SolicitudEsperaService {
 
     private final SolicitudEsperaRepository solicitudes;
-    private final UsuarioRepository usuarios;
+    private final UsuariosRemotos usuarios;
     private final LibroRepository libros;
     private final EjemplarRepository ejemplares;
+    private final TransactionTemplate transaccion;
 
-    public SolicitudEsperaService(SolicitudEsperaRepository solicitudes,
-            UsuarioRepository usuarios, LibroRepository libros, EjemplarRepository ejemplares) {
+    public SolicitudEsperaService(SolicitudEsperaRepository solicitudes, UsuariosRemotos usuarios,
+            LibroRepository libros, EjemplarRepository ejemplares, PlatformTransactionManager transacciones) {
         this.solicitudes = solicitudes;
         this.usuarios = usuarios;
         this.libros = libros;
         this.ejemplares = ejemplares;
+        this.transaccion = new TransactionTemplate(transacciones);
     }
 
-    @Transactional
     public SolicitudEsperaResponse apuntarse(Long usuarioId, Long libroId) {
-        solicitudes.bloquearOperaciones();
-        // Mismo orden de bloqueo que los préstamos: primero usuario y después libro.
-        Usuario estudiante = usuarios.findParaPrestamo(usuarioId)
-                .orElseThrow(() -> new IllegalStateException("El usuario de la sesión no existe."));
+        // Estado del estudiante antes de abrir la transacción (503 si Usuarios no responde).
+        EstadoUsuario estudiante = usuarios.estado(usuarioId).orElseThrow(UsuarioNoValidoException::new);
+        return transaccion.execute(estado -> apuntarseEnTransaccion(estudiante, libroId));
+    }
 
-        if (!estudiante.isActivo()) {
+    private SolicitudEsperaResponse apuntarseEnTransaccion(EstadoUsuario estudiante, Long libroId) {
+        long usuarioId = estudiante.id();
+        // Mismo orden de bloqueo que los préstamos: primero el global y después el libro.
+        solicitudes.bloquearOperaciones();
+
+        if (!estudiante.activo()) {
             throw new SolicitudEsperaRechazadaException(
                     "ESTUDIANTE_INACTIVO", "Tu cuenta no está activa.");
         }
@@ -52,7 +61,7 @@ public class SolicitudEsperaService {
                     "EJEMPLARES_DISPONIBLES", "Hay ejemplares disponibles. Puedes solicitar un préstamo.");
         }
 
-        SolicitudEspera solicitud = new SolicitudEspera(libro, estudiante);
+        SolicitudEspera solicitud = new SolicitudEspera(libro, usuarioId);
         solicitudes.saveAndFlush(solicitud);
         return SolicitudEsperaResponse.from(solicitud);
     }

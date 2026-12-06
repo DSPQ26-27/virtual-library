@@ -1,6 +1,6 @@
 package com.biblioteca.backend.espera;
 
-import com.biblioteca.backend.auth.LibraryUserDetails;
+import com.biblioteca.comun.seguridad.UsuarioAutenticado;
 import jakarta.validation.Valid;
 import java.util.List;
 import org.springframework.http.HttpStatus;
@@ -25,7 +25,7 @@ public class SolicitudEsperaController {
 
     @PostMapping
     public ResponseEntity<SolicitudEsperaResponse> apuntarse(
-            @AuthenticationPrincipal LibraryUserDetails usuario,
+            @AuthenticationPrincipal UsuarioAutenticado usuario,
             @Valid @RequestBody SolicitudEsperaRequest datos) {
         SolicitudEsperaResponse solicitud = servicio.apuntarse(usuario.getId(), datos.libroId());
         return ResponseEntity.status(HttpStatus.CREATED).body(solicitud);
@@ -33,12 +33,12 @@ public class SolicitudEsperaController {
 
     @GetMapping("/mias")
     public List<SolicitudEsperaResponse> misSolicitudes(
-            @AuthenticationPrincipal LibraryUserDetails usuario) {
+            @AuthenticationPrincipal UsuarioAutenticado usuario) {
         return servicio.misSolicitudes(usuario.getId());
     }
 
     @PostMapping("/{id}/cancelacion")
-    public SolicitudEsperaResponse cancelar(@AuthenticationPrincipal LibraryUserDetails usuario,
+    public SolicitudEsperaResponse cancelar(@AuthenticationPrincipal UsuarioAutenticado usuario,
             @PathVariable Long id) {
         return servicio.cancelar(usuario.getId(), id);
     }

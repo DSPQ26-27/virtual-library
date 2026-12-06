@@ -7,15 +7,31 @@ import com.biblioteca.backend.catalogo.LibroNoEncontradoException;
 import com.biblioteca.backend.catalogo.LibroRepository;
 import com.biblioteca.backend.espera.EstadoSolicitudEspera;
 import com.biblioteca.backend.espera.SolicitudEsperaRepository;
-import com.biblioteca.backend.usuario.Usuario;
-import com.biblioteca.backend.usuario.UsuarioRepository;
+import com.biblioteca.backend.usuarios.EstadoUsuario;
+import com.biblioteca.backend.usuarios.UsuarioNoValidoException;
+import com.biblioteca.backend.usuarios.UsuariosRemotos;
 import java.time.LocalDateTime;
 import java.util.Comparator;
+import java.util.Map;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
-/** Préstamo de un ejemplar disponible a un estudiante (US07). */
+/**
+ * Préstamo, devolución y renovación (US07, US08, US09) con asignación FIFO de la lista de espera.
+ *
+ * <p>El estado de los estudiantes (activo y rol) lo da el servicio de Usuarios. Para préstamo y
+ * renovación se pide antes de abrir la transacción; en la devolución, el lote de la cola FIFO se pide
+ * con el bloqueo tomado (timeout corto). Si Usuarios no responde, la operación devuelve 503 y no cambia
+ * nada (ServicioNoDisponibleException revierte la transacción).
+ *
+ * <p>Ya no se bloquea la fila del usuario ({@code SELECT ... FOR UPDATE} sobre usuarios): la tabla es del
+ * servicio de Usuarios. No hace falta, porque todas las operaciones que cambian préstamos o la lista de
+ * espera toman primero el bloqueo global {@code coordinacion_prestamos}, que ya ejecuta de una en una
+ * las peticiones simultáneas del mismo estudiante (límite de 5 y vencidos se comprueban dentro).
+ */
 @Service
 public class PrestamoService {
 
@@ -23,18 +39,21 @@ public class PrestamoService {
     public static final int MAX_PRESTAMOS_ACTIVOS = 5;
 
     private final PrestamoRepository prestamos;
-    private final UsuarioRepository usuarios;
+    private final UsuariosRemotos usuarios;
     private final LibroRepository libros;
     private final EjemplarRepository ejemplares;
     private final SolicitudEsperaRepository solicitudesEspera;
+    private final TransactionTemplate transaccion;
 
-    public PrestamoService(PrestamoRepository prestamos, UsuarioRepository usuarios,
-            LibroRepository libros, EjemplarRepository ejemplares, SolicitudEsperaRepository solicitudesEspera) {
+    public PrestamoService(PrestamoRepository prestamos, UsuariosRemotos usuarios,
+            LibroRepository libros, EjemplarRepository ejemplares, SolicitudEsperaRepository solicitudesEspera,
+            PlatformTransactionManager transacciones) {
         this.prestamos = prestamos;
         this.usuarios = usuarios;
         this.libros = libros;
         this.ejemplares = ejemplares;
         this.solicitudesEspera = solicitudesEspera;
+        this.transaccion = new TransactionTemplate(transacciones);
     }
 
     @Transactional(readOnly = true)
@@ -50,12 +69,15 @@ public class PrestamoService {
         return new MisPrestamosResponse(activos, historial);
     }
 
-    @Transactional
     public PrestamoResponse prestar(long usuarioId, long libroId) {
+        // 1. Antes de abrir la transacción: el estudiante debe existir en Usuarios (503 si no responde)
+        usuarios.estado(usuarioId).orElseThrow(UsuarioNoValidoException::new);
+        return transaccion.execute(estado -> prestarEnTransaccion(usuarioId, libroId));
+    }
+
+    private PrestamoResponse prestarEnTransaccion(long usuarioId, long libroId) {
+        // El bloqueo global ejecuta de una en una las peticiones simultáneas del estudiante
         solicitudesEspera.bloquearOperaciones();
-        // 1. Bloquear al estudiante: sus peticiones simultáneas van de una en una
-        Usuario estudiante = usuarios.findParaPrestamo(usuarioId)
-            .orElseThrow(() -> new IllegalStateException("El usuario de la sesión no existe."));
 
         // 2. Reglas del estudiante
         if (prestamos.tienePrestamosVencidos(usuarioId)) {
@@ -76,7 +98,7 @@ public class PrestamoService {
         // 5. Registrar el préstamo y marcar el ejemplar como prestado (misma transacción)
         ejemplar.prestar();
         try {
-            return PrestamoResponse.from(prestamos.saveAndFlush(new Prestamo(ejemplar, estudiante)));
+            return PrestamoResponse.from(prestamos.saveAndFlush(new Prestamo(ejemplar, usuarioId)));
         } catch (DataIntegrityViolationException ex) {
             // Red de seguridad: un solo préstamo activo por ejemplar (V10)
             throw new SinEjemplaresDisponiblesException();
@@ -86,7 +108,7 @@ public class PrestamoService {
     @Transactional
     public DevolucionResponse devolver(Long usuarioId, Long prestamoId) {
         solicitudesEspera.bloquearOperaciones();
-        usuarios.findParaPrestamo(usuarioId).orElseThrow(PrestamoNoEncontradoException::new);
+        // El préstamo debe ser del usuario del token; su estado en Usuarios no cambia la devolución.
         var ubicacion = prestamos.localizarPropio(prestamoId, usuarioId)
             .orElseThrow(PrestamoNoEncontradoException::new);
         libros.findParaDevolucion(ubicacion.getLibroId()).orElseThrow(PrestamoNoEncontradoException::new);
@@ -106,11 +128,15 @@ public class PrestamoService {
         return new DevolucionResponse(prestamo.getId(), prestamo.getEstado(), prestamo.getFechaDevolucion());
     }
 
-    @Transactional
     public RenovacionResponse renovar(Long usuarioId, Long prestamoId) {
+        // Antes de abrir la transacción (503 si Usuarios no responde)
+        EstadoUsuario estudiante = usuarios.estado(usuarioId).orElseThrow(PrestamoNoEncontradoException::new);
+        return transaccion.execute(estado -> renovarEnTransaccion(estudiante, prestamoId));
+    }
+
+    private RenovacionResponse renovarEnTransaccion(EstadoUsuario estudiante, Long prestamoId) {
+        long usuarioId = estudiante.id();
         solicitudesEspera.bloquearOperaciones();
-        Usuario estudiante = usuarios.findParaPrestamo(usuarioId)
-            .orElseThrow(PrestamoNoEncontradoException::new);
         var ubicacion = prestamos.localizarPropio(prestamoId, usuarioId)
             .orElseThrow(PrestamoNoEncontradoException::new);
         // Mismo orden que US07/US08: serializa con los préstamos y las devoluciones del libro.
@@ -127,7 +153,7 @@ public class PrestamoService {
         if (prestamo.getNumeroRenovaciones() >= Prestamo.MAX_RENOVACIONES) {
             throw new RenovacionRechazadaException("LIMITE_RENOVACIONES", "Has alcanzado el límite de 2 renovaciones.");
         }
-        if (!estudiante.isActivo() || prestamos.tienePrestamosVencidos(usuarioId)) {
+        if (!estudiante.activo() || prestamos.tienePrestamosVencidos(usuarioId)) {
             throw new RenovacionRechazadaException("ESTUDIANTE_BLOQUEADO", "No puedes renovar mientras estés bloqueado.");
         }
         if (solicitudesEspera.existsByLibroIdAndEstado(ubicacion.getLibroId(), EstadoSolicitudEspera.PENDIENTE)
@@ -147,21 +173,28 @@ public class PrestamoService {
         var cola = solicitudesEspera.findByLibroIdAndEstadoOrderByFechaSolicitudAscIdAsc(
                 ejemplar.getLibro().getId(), EstadoSolicitudEspera.PENDIENTE);
 
+        if (cola.isEmpty()) return;
+
+        // Una sola llamada a Usuarios para toda la cola, con el bloqueo tomado (timeout de 2 s).
+        // Si falla, la excepción revierte también la devolución: mejor 503 que romper el orden FIFO.
+        Map<Long, EstadoUsuario> estados = usuarios.estados(
+                cola.stream().map(solicitud -> solicitud.getUsuarioId()).toList());
+
         for (var solicitud : cola) {
-            Usuario estudiante = usuarios.findParaPrestamo(solicitud.getUsuario().getId()).orElseThrow();
-            if (!esElegible(estudiante)) continue;
+            if (!esElegible(estados.get(solicitud.getUsuarioId()))) continue;
 
             ejemplar.prestar();
-            prestamos.saveAndFlush(new Prestamo(ejemplar, estudiante));
+            prestamos.saveAndFlush(new Prestamo(ejemplar, solicitud.getUsuarioId()));
             solicitud.asignar();
             return;
         }
     }
 
-    private boolean esElegible(Usuario estudiante) {
-        return estudiante.isActivo() && "ESTUDIANTE".equals(estudiante.getRol())
-                && !prestamos.tienePrestamosVencidos(estudiante.getId())
-                && prestamos.countByUsuarioIdAndEstado(estudiante.getId(), EstadoPrestamo.ACTIVO)
+    /** Estudiante activo (según Usuarios), sin préstamos vencidos y por debajo del límite de 5. */
+    private boolean esElegible(EstadoUsuario estudiante) {
+        return estudiante != null && estudiante.esEstudianteActivo()
+                && !prestamos.tienePrestamosVencidos(estudiante.id())
+                && prestamos.countByUsuarioIdAndEstado(estudiante.id(), EstadoPrestamo.ACTIVO)
                     < MAX_PRESTAMOS_ACTIVOS;
     }
 }

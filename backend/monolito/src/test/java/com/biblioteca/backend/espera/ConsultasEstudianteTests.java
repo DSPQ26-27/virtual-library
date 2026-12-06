@@ -1,9 +1,9 @@
 package com.biblioteca.backend.espera;
 
-import com.biblioteca.backend.auth.LibraryUserDetails;
 import com.biblioteca.backend.catalogo.*;
 import com.biblioteca.backend.prestamo.*;
-import com.biblioteca.backend.usuario.*;
+import com.biblioteca.backend.usuarios.EstadoUsuario;
+import com.biblioteca.backend.usuarios.UsuariosFalsos;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -22,42 +22,38 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @Transactional
 class ConsultasEstudianteTests {
     @Autowired MockMvc mvc;
-    @Autowired UsuarioRepository usuarios;
+    @Autowired UsuariosFalsos usuarios;
     @Autowired LibroRepository libros;
     @Autowired EjemplarRepository ejemplares;
     @Autowired PrestamoRepository prestamos;
     @Autowired SolicitudEsperaRepository solicitudes;
 
-    private Usuario estudiante() {
-        Usuario usuario = new Usuario();
-        usuario.setNombre("Estudiante");
-        usuario.setEmail(UUID.randomUUID() + "@example.com");
-        usuario.setPasswordHash("hash");
-        return usuarios.saveAndFlush(usuario);
+    private EstadoUsuario estudiante() {
+        return usuarios.estudiante();
     }
 
     @Test
     void ambasConsultasUsanLaSesionAunqueSeEnvieElIdDeOtroUsuario() throws Exception {
-        Usuario propio = estudiante();
-        Usuario otro = estudiante();
+        EstadoUsuario propio = estudiante();
+        EstadoUsuario otro = estudiante();
         Libro libro = libros.saveAndFlush(new Libro(null, "Prueba consultas", "Autor", null, "Pruebas", 2020));
-        for (Usuario usuario : new Usuario[]{propio, otro}) {
+        for (EstadoUsuario usuario : new EstadoUsuario[]{propio, otro}) {
             Ejemplar ejemplar = new Ejemplar(libro, UUID.randomUUID().toString());
             ejemplar.prestar();
             ejemplares.saveAndFlush(ejemplar);
-            prestamos.saveAndFlush(new Prestamo(ejemplar, usuario));
-            solicitudes.saveAndFlush(new SolicitudEspera(libro, usuario));
+            prestamos.saveAndFlush(new Prestamo(ejemplar, usuario.id()));
+            solicitudes.saveAndFlush(new SolicitudEspera(libro, usuario.id()));
         }
-        Long prestamoPropio = prestamos.listarPropios(propio.getId()).get(0).id();
-        Long solicitudPropia = solicitudes.findByUsuarioIdOrderByFechaSolicitudAscIdAsc(propio.getId()).get(0).getId();
+        Long prestamoPropio = prestamos.listarPropios(propio.id()).get(0).id();
+        Long solicitudPropia = solicitudes.findByUsuarioIdOrderByFechaSolicitudAscIdAsc(propio.id()).get(0).getId();
 
-        mvc.perform(get("/api/prestamos/mios").param("usuarioId", otro.getId().toString())
-                .with(user(new LibraryUserDetails(propio))))
+        mvc.perform(get("/api/prestamos/mios").param("usuarioId", String.valueOf(otro.id()))
+                .cookie(usuarios.sesion(propio)))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.activos.length()").value(1))
                 .andExpect(jsonPath("$.activos[0].id").value(prestamoPropio))
                 .andExpect(jsonPath("$.historial.length()").value(0));
-        mvc.perform(get("/api/espera/mias").param("usuarioId", otro.getId().toString())
-                .with(user(new LibraryUserDetails(propio))))
+        mvc.perform(get("/api/espera/mias").param("usuarioId", String.valueOf(otro.id()))
+                .cookie(usuarios.sesion(propio)))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(1))
                 .andExpect(jsonPath("$[0].id").value(solicitudPropia));
     }

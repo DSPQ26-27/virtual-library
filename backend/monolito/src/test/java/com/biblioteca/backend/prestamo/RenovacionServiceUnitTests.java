@@ -6,15 +6,16 @@ import com.biblioteca.backend.catalogo.Libro;
 import com.biblioteca.backend.catalogo.LibroRepository;
 import com.biblioteca.backend.espera.EstadoSolicitudEspera;
 import com.biblioteca.backend.espera.SolicitudEsperaRepository;
-import com.biblioteca.backend.usuario.Usuario;
-import com.biblioteca.backend.usuario.UsuarioRepository;
+import com.biblioteca.backend.usuarios.EstadoUsuario;
+import com.biblioteca.backend.pruebas.TransaccionesSinBaseDeDatos;
+import com.biblioteca.backend.usuarios.ServicioNoDisponibleException;
+import com.biblioteca.backend.usuarios.UsuariosRemotos;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -31,21 +32,23 @@ class RenovacionServiceUnitTests {
     private static final LocalDateTime VENCIMIENTO_FUTURO = LocalDateTime.of(2099, 6, 15, 12, 0);
 
     @Mock PrestamoRepository prestamos;
-    @Mock UsuarioRepository usuarios;
+    @Mock UsuariosRemotos usuarios;
     @Mock LibroRepository libros;
     @Mock EjemplarRepository ejemplares;
     @Mock SolicitudEsperaRepository solicitudes;
-    @InjectMocks PrestamoService servicio;
+    PrestamoService servicio;
 
-    private Usuario estudiante;
+    private EstadoUsuario estudiante;
     private Libro libro;
     private Prestamo prestamo;
 
     @BeforeEach
     void preparar() {
-        estudiante = new Usuario();
+        servicio = new PrestamoService(prestamos, usuarios, libros, ejemplares, solicitudes,
+            new TransaccionesSinBaseDeDatos());
+        estudiante = new EstadoUsuario(USUARIO_ID, true, "STUDENT");
         libro = new Libro(null, "Libro", "Autor", null, null, null);
-        prestamo = new Prestamo(new Ejemplar(libro, "EJ-1"), estudiante);
+        prestamo = new Prestamo(new Ejemplar(libro, "EJ-1"), estudiante.id());
         ReflectionTestUtils.setField(prestamo, "id", PRESTAMO_ID);
         ReflectionTestUtils.setField(prestamo, "fechaVencimiento", VENCIMIENTO_FUTURO);
     }
@@ -95,7 +98,7 @@ class RenovacionServiceUnitTests {
 
     @Test
     void rechazaPrestamoInexistenteSinModificarlo() {
-        when(usuarios.findParaPrestamo(USUARIO_ID)).thenReturn(Optional.of(estudiante));
+        when(usuarios.estado(USUARIO_ID)).thenReturn(Optional.of(estudiante));
         when(prestamos.localizarPropio(PRESTAMO_ID, USUARIO_ID)).thenReturn(Optional.empty());
         comprobarNoEncontrado(USUARIO_ID);
         verifyNoInteractions(libros, ejemplares);
@@ -104,7 +107,7 @@ class RenovacionServiceUnitTests {
     @Test
     void rechazaPrestamoAjenoSinModificarlo() {
         long otroId = 9L;
-        when(usuarios.findParaPrestamo(otroId)).thenReturn(Optional.of(new Usuario()));
+        when(usuarios.estado(otroId)).thenReturn(Optional.of(new EstadoUsuario(otroId, true, "STUDENT")));
         when(prestamos.localizarPropio(PRESTAMO_ID, otroId)).thenReturn(Optional.empty());
         comprobarNoEncontrado(otroId);
         verify(prestamos).localizarPropio(PRESTAMO_ID, otroId);
@@ -113,9 +116,25 @@ class RenovacionServiceUnitTests {
 
     @Test
     void rechazaEstudianteInactivoSinModificarPrestamo() {
-        estudiante.setActivo(false);
+        estudiante = new EstadoUsuario(USUARIO_ID, false, "STUDENT");
         prepararPrestamoPropio();
         comprobarRechazo("ESTUDIANTE_BLOQUEADO");
+    }
+
+    @Test
+    void usuarioDesconocidoEnUsuariosSeTrataComoPrestamoNoEncontrado() {
+        when(usuarios.estado(USUARIO_ID)).thenReturn(Optional.empty());
+        comprobarNoEncontrado(USUARIO_ID);
+        verifyNoInteractions(solicitudes, libros, ejemplares);
+    }
+
+    @Test
+    void siUsuariosNoRespondeNoSeAbreLaTransaccionNiSeModifica() {
+        when(usuarios.estado(USUARIO_ID)).thenThrow(new ServicioNoDisponibleException("usuarios", null));
+        LocalDateTime fecha = prestamo.getFechaVencimiento();
+        assertThrows(ServicioNoDisponibleException.class, () -> servicio.renovar(USUARIO_ID, PRESTAMO_ID));
+        comprobarSinCambios(fecha, 0, EstadoPrestamo.ACTIVO, null);
+        verifyNoInteractions(prestamos, solicitudes, libros, ejemplares);
     }
 
     @Test
@@ -153,7 +172,7 @@ class RenovacionServiceUnitTests {
             public Long getLibroId() { return LIBRO_ID; }
             public Long getEjemplarId() { return 4L; }
         };
-        when(usuarios.findParaPrestamo(USUARIO_ID)).thenReturn(Optional.of(estudiante));
+        when(usuarios.estado(USUARIO_ID)).thenReturn(Optional.of(estudiante));
         when(prestamos.localizarPropio(PRESTAMO_ID, USUARIO_ID)).thenReturn(Optional.of(ubicacion));
         when(libros.findParaDevolucion(LIBRO_ID)).thenReturn(Optional.of(libro));
         when(prestamos.findPropioParaActualizar(PRESTAMO_ID, USUARIO_ID)).thenReturn(Optional.of(prestamo));

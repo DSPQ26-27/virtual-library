@@ -10,7 +10,7 @@ Desde PowerShell en este directorio:
 powershell -NoProfile -ExecutionPolicy Bypass -File .\ejecutar.ps1
 ```
 
-El lanzador compila el backend, crea un proyecto Compose con nombre y credenciales aleatorios, arranca PostgreSQL 17 y el backend, ejecuta Gatling y finalmente elimina únicamente los contenedores, la red y la imagen de ese proyecto. Selecciona un puerto local libre; si deja de estar libre antes del arranque, la ejecución falla sin usar el servidor existente. PostgreSQL no publica puertos y utiliza tmpfs; al detener el entorno se pierden sus datos. No se reutilizan `biblioteca_db` ni `biblioteca_pgdata`. La contraseña y el usuario de la simulación son temporales. Flyway crea el esquema al arrancar el backend.
+El lanzador compila el backend, crea un proyecto Compose con nombre y credenciales aleatorios, arranca PostgreSQL 17, el monolito, el servicio de Usuarios y el gateway (desde #100/#101 el login va a Usuarios y la entrada es el gateway; solo este publica puerto), ejecuta Gatling y finalmente elimina únicamente los contenedores, la red y la imagen de ese proyecto. Selecciona un puerto local libre; si deja de estar libre antes del arranque, la ejecución falla sin usar el servidor existente. PostgreSQL no publica puertos y utiliza tmpfs; al detener el entorno se pierden sus datos. No se reutilizan `biblioteca_db` ni `biblioteca_pgdata`. La contraseña y el usuario de la simulación son temporales. Flyway crea el esquema al arrancar el backend.
 
 En Windows, el lanzador usa la ruta corta de la carpeta de JLine de Maven cuando
 está disponible. Así evita que el plugin Gatling informe de espacios al

@@ -130,7 +130,8 @@ class CategoriasControllerIntegrationTests {
     void sinAutenticarDevuelve401JsonSinRedireccion() throws Exception {
         mvc.perform(get("/api/libros/categorias"))
             .andExpect(status().isUnauthorized())
-            .andExpect(content().contentTypeCompatibleWith("application/json"))
+            .andExpect(content().contentTypeCompatibleWith("application/problem+json"))
+            .andExpect(jsonPath("$.codigo").value("NO_AUTENTICADO"))
             .andExpect(header().doesNotExist("Location"));
     }
 

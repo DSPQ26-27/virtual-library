@@ -1,7 +1,6 @@
 package com.biblioteca.backend.espera;
 
 import com.biblioteca.backend.catalogo.Libro;
-import com.biblioteca.backend.usuario.Usuario;
 import jakarta.persistence.*;
 import java.time.LocalDateTime;
 import org.hibernate.annotations.JdbcTypeCode;
@@ -19,9 +18,9 @@ public class SolicitudEspera {
     @JoinColumn(name = "libro_id", nullable = false)
     private Libro libro;
 
-    @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "usuario_id", nullable = false)
-    private Usuario usuario;
+    /** Id del estudiante en el servicio de Usuarios (sin clave foránea). */
+    @Column(name = "usuario_id", nullable = false)
+    private Long usuarioId;
 
     @Column(name = "fecha_solicitud", nullable = false)
     private LocalDateTime fechaSolicitud = LocalDateTime.now();
@@ -33,14 +32,14 @@ public class SolicitudEspera {
 
     protected SolicitudEspera() {}
 
-    public SolicitudEspera(Libro libro, Usuario usuario) {
+    public SolicitudEspera(Libro libro, long usuarioId) {
         this.libro = libro;
-        this.usuario = usuario;
+        this.usuarioId = usuarioId;
     }
 
     public Long getId() { return id; }
     public Libro getLibro() { return libro; }
-    public Usuario getUsuario() { return usuario; }
+    public Long getUsuarioId() { return usuarioId; }
     public LocalDateTime getFechaSolicitud() { return fechaSolicitud; }
     public EstadoSolicitudEspera getEstado() { return estado; }
 

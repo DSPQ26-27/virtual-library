@@ -135,8 +135,9 @@ test('personal gestiona libros y ejemplares; estudiante no puede administrar', a
     const etiqueta = execFileSync('docker', ['inspect', '--format', '{{index .Config.Labels "biblioteca.e2e"}}', id], { encoding: 'utf8' }).trim();
     expect(etiqueta).toBe(process.env.E2E_CONTAINER_LABEL);
     expect(etiqueta).toMatch(/^biblioteca-e2e-[a-f0-9-]+$/);
-    execFileSync('docker', ['exec', '-i', id, 'psql', '-X', '-v', 'ON_ERROR_STOP=1', '-U', 'e2e_user', '-d', 'biblioteca_e2e'], {
-      input: `UPDATE usuarios SET rol = 'ADMIN' WHERE email = '${correoAdmin}';`, encoding: 'utf8',
+    // El rol vive en el esquema "usuarios" (usuarios-service); el nuevo login emite el JWT con ADMIN.
+    execFileSync('docker', ['exec', '-i', id, 'psql', '-X', '-v', 'ON_ERROR_STOP=1', '-U', process.env.E2E_DB_USUARIOS_ROL, '-d', process.env.E2E_DB_NAME], {
+      input: `UPDATE usuarios.usuarios SET rol = 'ADMIN' WHERE email = '${correoAdmin}';`, encoding: 'utf8',
     });
     await login(a, correoAdmin);
     await a.getByRole('link', { name: 'Añadir libro' }).first().click();

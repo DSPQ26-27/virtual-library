@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { execFileSync, spawn } from 'node:child_process';
 import { createServer } from 'node:net';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -8,6 +8,10 @@ import path from 'node:path';
 
 const frontend = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const backend = path.resolve(frontend, '../backend');
+const initPostgres = path.resolve(frontend, '../docker/postgres/init');
+// Base única "biblioteca" con un esquema y un rol por servicio, como compose.microservicios.yml.
+const DB = 'biblioteca';
+const ROLES = { usuarios: ['usuarios_user', 'e2e_usuarios'], monolito: ['monolito_user', 'e2e_monolito'] };
 const name = `biblioteca-e2e-${randomUUID().slice(0, 12)}`;
 const children = [];
 let containerId;
@@ -64,29 +68,53 @@ function stop(child) {
 try {
   docker(['info', '--format', '{{.ServerVersion}}']);
   containerId = docker(['run', '-d', '--rm', '--name', name, '--label', `biblioteca.e2e=${name}`,
-    '-e', 'POSTGRES_DB=biblioteca_e2e', '-e', 'POSTGRES_USER=e2e_user', '-e', 'POSTGRES_PASSWORD=e2e_password',
-    '-p', '127.0.0.1::5432', 'postgres:17.11']);
+    '-e', `POSTGRES_DB=${DB}`, '-e', 'POSTGRES_USER=e2e_admin', '-e', 'POSTGRES_PASSWORD=e2e_password',
+    '-e', `USUARIOS_DB_PASSWORD=${ROLES.usuarios[1]}`, '-e', `MONOLITO_DB_PASSWORD=${ROLES.monolito[1]}`,
+    '-v', `${initPostgres}:/docker-entrypoint-initdb.d:ro`, '-p', '127.0.0.1::5432', 'postgres:17.11']);
   const mapping = docker(['port', containerId, '5432/tcp']);
   const dbPort = Number(mapping.match(/:(\d+)$/)?.[1]);
   if (!dbPort) throw new Error(`Puerto PostgreSQL inesperado: ${mapping}`);
+  // Se espera a poder entrar por TCP con un rol de servicio: así el script de inicialización
+  // (esquemas y roles) ya ha terminado y el servidor definitivo está escuchando.
   let dbReady = false;
-  for (let i = 0; i < 60 && !dbReady; i++) {
-    try { docker(['exec', containerId, 'pg_isready', '-U', 'e2e_user', '-d', 'biblioteca_e2e']); dbReady = true; }
-    catch { await delay(500); }
+  for (let i = 0; i < 120 && !dbReady; i++) {
+    try {
+      docker(['exec', '-e', `PGPASSWORD=${ROLES.monolito[1]}`, containerId, 'psql', '-X', '-h', '127.0.0.1',
+        '-U', ROLES.monolito[0], '-d', DB, '-tAc', 'SELECT 1']);
+      dbReady = true;
+    } catch { await delay(500); }
   }
   if (!dbReady) throw new Error('PostgreSQL E2E no está listo');
+  const usuariosPort = await port(); const monolitoPort = await port();
   const backendPort = await port(); const frontendPort = await port();
-  const env = { ...process.env, SPRING_DATASOURCE_URL: `jdbc:postgresql://127.0.0.1:${dbPort}/biblioteca_e2e`,
-    SPRING_DATASOURCE_USERNAME: 'e2e_user', SPRING_DATASOURCE_PASSWORD: 'e2e_password',
-    SPRING_DATASOURCE_DRIVER_CLASS_NAME: 'org.postgresql.Driver', SERVER_PORT: String(backendPort),
-    DB_PASSWORD: 'e2e_password', E2E_BACKEND_PORT: String(backendPort), E2E_BASE_URL: `http://127.0.0.1:${frontendPort}`,
-    E2E_CONTAINER_ID: containerId, E2E_CONTAINER_LABEL: name };
-  for (const key of Object.keys(env)) if (/^SPRING_FLYWAY_(URL|USER|PASSWORD)$/i.test(key)) delete env[key];
-  delete env.JAVA_TOOL_OPTIONS; delete env.JDK_JAVA_OPTIONS; delete env.SPRING_APPLICATION_JSON;
-  const backendProcess = start(process.platform === 'win32' ? 'mvn.cmd' : 'mvn',
-    [`-Dmaven.repo.local=${path.join(process.env.USERPROFILE || process.env.HOME, '.m2', 'repository')}`, '-pl', 'monolito', 'spring-boot:run', '-q'], { cwd: backend, env });
-  await ready(`http://127.0.0.1:${backendPort}/api/health`, backendProcess, /Started BackendApplication/);
-  execFileSync('docker', ['exec', '-i', containerId, 'psql', '-X', '-v', 'ON_ERROR_STOP=1', '-U', 'e2e_user', '-d', 'biblioteca_e2e'], {
+  const jdbc = `jdbc:postgresql://127.0.0.1:${dbPort}/${DB}`;
+  const common = { ...process.env, SPRING_DATASOURCE_DRIVER_CLASS_NAME: 'org.postgresql.Driver',
+    JWT_SECRET: process.env.JWT_SECRET || randomBytes(32).toString('hex'),
+    INTERNAL_TOKEN: randomBytes(24).toString('hex'),
+    E2E_BACKEND_PORT: String(backendPort), E2E_BASE_URL: `http://127.0.0.1:${frontendPort}`,
+    E2E_CONTAINER_ID: containerId, E2E_CONTAINER_LABEL: name, E2E_DB_NAME: DB,
+    E2E_DB_USUARIOS_ROL: ROLES.usuarios[0] };
+  for (const key of Object.keys(common)) if (/^SPRING_(FLYWAY_(URL|USER|PASSWORD)|PROFILES_ACTIVE)$/i.test(key)) delete common[key];
+  delete common.JAVA_TOOL_OPTIONS; delete common.JDK_JAVA_OPTIONS; delete common.SPRING_APPLICATION_JSON;
+  const mvn = process.platform === 'win32' ? 'mvn.cmd' : 'mvn';
+  const repo = `-Dmaven.repo.local=${path.join(process.env.USERPROFILE || process.env.HOME, '.m2', 'repository')}`;
+  // Se arrancan de uno en uno: "-am" recompila comun-seguridad y dos builds a la vez chocarían.
+  const usuarios = start(mvn, [repo, '-pl', 'usuarios-service', '-am', 'spring-boot:run', '-q'], { cwd: backend, env: {
+    ...common, SERVER_PORT: String(usuariosPort), SPRING_DATASOURCE_URL: jdbc,
+    SPRING_DATASOURCE_USERNAME: ROLES.usuarios[0], SPRING_DATASOURCE_PASSWORD: ROLES.usuarios[1] } });
+  await ready(`http://127.0.0.1:${usuariosPort}/actuator/health`, usuarios, /Started UsuariosApplication/);
+  const monolito = start(mvn, [repo, '-pl', 'monolito', '-am', 'spring-boot:run', '-q'], { cwd: backend, env: {
+    ...common, SERVER_PORT: String(monolitoPort), SPRING_DATASOURCE_URL: `${jdbc}?currentSchema=monolito,public`,
+    SPRING_DATASOURCE_USERNAME: ROLES.monolito[0], SPRING_DATASOURCE_PASSWORD: ROLES.monolito[1],
+    DB_PASSWORD: ROLES.monolito[1], SPRING_JPA_SHOW_SQL: 'false',
+    SERVICIOS_USUARIOS_URL: `http://127.0.0.1:${usuariosPort}` } });
+  await ready(`http://127.0.0.1:${monolitoPort}/api/health`, monolito, /Started BackendApplication/);
+  const gateway = start(mvn, [repo, '-pl', 'gateway', '-am', 'spring-boot:run', '-q'], { cwd: backend, env: {
+    ...common, SERVER_PORT: String(backendPort),
+    SERVICIOS_USUARIOS_URL: `http://127.0.0.1:${usuariosPort}`, SERVICIOS_MONOLITO_URL: `http://127.0.0.1:${monolitoPort}` } });
+  await ready(`http://127.0.0.1:${backendPort}/api/health`, gateway, /Started GatewayApplication/);
+  const env = common;
+  execFileSync('docker', ['exec', '-i', containerId, 'psql', '-X', '-v', 'ON_ERROR_STOP=1', '-U', ROLES.monolito[0], '-d', DB], {
     input: `INSERT INTO libros (titulo, autor, categoria) SELECT 'E2E Pagina ' || lpad(i::text, 2, '0'), 'Autor E2E', 'Categoria E2E' FROM generate_series(1, 25) i;
 INSERT INTO libros (titulo, autor, categoria) VALUES ('E2E Prestamo', 'Autor E2E', 'Categoria E2E'), ('E2E FIFO', 'Autor E2E', 'Categoria E2E');
 INSERT INTO ejemplares (libro_id, codigo) SELECT id, 'COPIA-' || id FROM libros WHERE titulo IN ('E2E Prestamo', 'E2E FIFO');`, stdio: ['pipe', 'inherit', 'inherit'] });

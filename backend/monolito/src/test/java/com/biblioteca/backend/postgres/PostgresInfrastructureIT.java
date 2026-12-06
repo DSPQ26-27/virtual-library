@@ -33,8 +33,8 @@ class PostgresInfrastructureIT {
         assertTrue(entityManagerFactory.isOpen());
         assertEquals(0, flyway.info().pending().length);
         assertTrue(flyway.validateWithResult().validationSuccessful);
-        assertEquals(13, jdbc.queryForObject("SELECT count(*) FROM flyway_schema_history WHERE success", Integer.class));
-        assertEquals(List.of("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13"),
+        assertEquals(14, jdbc.queryForObject("SELECT count(*) FROM flyway_schema_history WHERE success", Integer.class));
+        assertEquals(List.of("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14"),
             jdbc.queryForList("SELECT version FROM flyway_schema_history WHERE success ORDER BY installed_rank", String.class));
     }
 
@@ -55,5 +55,22 @@ class PostgresInfrastructureIT {
         assertTrue(indice.contains("ejemplar_id"));
         assertTrue(indice.contains("WHERE") && indice.contains("ACTIVO"));
         assertEquals(1, jdbc.queryForObject("SELECT count(*) FROM coordinacion_prestamos WHERE id = 1", Integer.class));
+    }
+
+    @Test
+    void v14QuitaLasClavesForaneasHaciaUsuariosPeroConservaLaTabla() {
+        // Usuarios es ahora otro servicio: usuario_id queda como referencia sin FK (#101).
+        assertEquals(0, jdbc.queryForObject("""
+            SELECT count(*) FROM pg_constraint
+            WHERE contype = 'f' AND confrelid = 'usuarios'::regclass
+            """, Integer.class));
+        assertEquals(List.of("prestamos_ejemplar_id_fkey", "solicitudes_espera_libro_id_fkey"), jdbc.queryForList("""
+            SELECT conname FROM pg_constraint WHERE contype = 'f'
+              AND conrelid IN ('prestamos'::regclass, 'solicitudes_espera'::regclass)
+            ORDER BY conname
+            """, String.class));
+        assertEquals(1, jdbc.queryForObject(
+            "SELECT count(*) FROM information_schema.tables WHERE table_schema = current_schema() AND table_name = 'usuarios'",
+            Integer.class));
     }
 }
