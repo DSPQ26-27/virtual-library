@@ -32,6 +32,16 @@
 			<artifactId>gateway</artifactId>
 			<version>${project.version}</version>
 		</dependency>
+		<dependency>
+			<groupId>com.biblioteca</groupId>
+			<artifactId>catalogo-service</artifactId>
+			<version>${project.version}</version>
+		</dependency>
+		<dependency>
+			<groupId>com.biblioteca</groupId>
+			<artifactId>importacion-service</artifactId>
+			<version>${project.version}</version>
+		</dependency>
 	</dependencies>
 
 	<build>

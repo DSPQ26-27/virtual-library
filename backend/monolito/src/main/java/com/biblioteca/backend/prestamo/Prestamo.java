@@ -1,6 +1,5 @@
 package com.biblioteca.backend.prestamo;
 
-import com.biblioteca.backend.catalogo.Ejemplar;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -16,7 +15,10 @@ import java.time.LocalDateTime;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
-/** Registro de préstamo necesario para proteger la retirada y conservar su historial. */
+/**
+ * Préstamo de una copia. La copia es su fila de circulación (FK local {@code prestamos.ejemplar_id ->
+ * ejemplares_circulacion}); el libro y el usuario son ids de otros servicios, sin clave foránea.
+ */
 @Entity
 @Table(name = "prestamos")
 public class Prestamo {
@@ -31,7 +33,7 @@ public class Prestamo {
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "ejemplar_id", nullable = false)
-    private Ejemplar ejemplar;
+    private EjemplarCirculacion ejemplar;
 
     /** Id del estudiante en el servicio de Usuarios: sin clave foránea, la tabla no es de este servicio. */
     @Column(name = "usuario_id", nullable = false)
@@ -56,7 +58,7 @@ public class Prestamo {
 
     protected Prestamo() {}
 
-    public Prestamo(Ejemplar ejemplar, long usuarioId) {
+    public Prestamo(EjemplarCirculacion ejemplar, long usuarioId) {
         this.ejemplar = ejemplar;
         this.usuarioId = usuarioId;
         this.fechaPrestamo = LocalDateTime.now();
@@ -65,7 +67,7 @@ public class Prestamo {
     }
 
     public Long getId() { return id; }
-    public Ejemplar getEjemplar() { return ejemplar; }
+    public EjemplarCirculacion getEjemplar() { return ejemplar; }
     public Long getUsuarioId() { return usuarioId; }
     public LocalDateTime getFechaPrestamo() { return fechaPrestamo; }
     public LocalDateTime getFechaDevolucion() { return fechaDevolucion; }

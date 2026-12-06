@@ -26,10 +26,13 @@ public class SecurityConfig {
         http
             // Protección CSRF: token en la cookie XSRF-TOKEN que crea Usuarios (GET /api/auth/csrf)
             // y cabecera X-CSRF-TOKEN. Se valida sin estado, comparando cabecera y cookie.
-            .csrf(csrf -> csrf.csrfTokenRepository(csrfTokenRepository))
+            .csrf(csrf -> csrf.csrfTokenRepository(csrfTokenRepository)
+                .ignoringRequestMatchers("/internal", "/internal/**"))
 
             // Permisos de acceso a los endpoints
             .authorizeHttpRequests(auth -> auth
+
+                .requestMatchers("/internal", "/internal/**").hasRole("INTERNAL")
 
                 // Endpoints públicos: salud
                 .requestMatchers(HttpMethod.GET, "/api/health", "/actuator/health", "/actuator/health/**")
@@ -48,18 +51,7 @@ public class SecurityConfig {
                 .requestMatchers("/api/admin/**")
                     .hasRole("ADMIN")
 
-                // Consultar libros: todos los usuarios autenticados
-                .requestMatchers(
-                    HttpMethod.GET,
-                    "/api/libros",
-                    "/api/libros/**"
-                ).hasAnyRole("STUDENT", "LIBRARIAN", "ADMIN")
-
-                // Modificar libros: bibliotecarios y administradores
-                .requestMatchers(
-                    "/api/libros",
-                    "/api/libros/**"
-                ).hasAnyRole("LIBRARIAN", "ADMIN")
+                // /api/libros/** es ahora del servicio de Catálogo (el Gateway lo enruta allí)
 
                 // Pedir, devolver y renovar préstamos: solo estudiantes
                 .requestMatchers(HttpMethod.POST, "/api/prestamos", "/api/prestamos/{id}/devolucion",

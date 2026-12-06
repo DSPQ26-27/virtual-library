@@ -1,8 +1,7 @@
 package com.biblioteca.backend.prestamo;
 
 import com.biblioteca.backend.BackendApplication;
-import com.biblioteca.backend.catalogo.Ejemplar;
-import com.biblioteca.backend.catalogo.EjemplarRepository;
+import com.biblioteca.backend.pruebas.CirculacionDePrueba;
 import com.biblioteca.backend.usuarios.EstadoUsuario;
 import com.biblioteca.backend.usuarios.UsuariosFalsos;
 import jakarta.persistence.EntityManager;
@@ -26,7 +25,8 @@ class PrestamoPersistenceTests {
     private static final LocalDateTime INICIO = LocalDateTime.of(2026, 11, 17, 10, 0);
 
     @Autowired private PrestamoRepository prestamos;
-    @Autowired private EjemplarRepository ejemplares;
+    @Autowired private EjemplarCirculacionRepository copias;
+    @Autowired private CirculacionDePrueba datos;
     @Autowired private UsuariosFalsos usuarios;
     @Autowired private EntityManager entityManager;
     @Autowired private JdbcTemplate jdbc;
@@ -35,8 +35,9 @@ class PrestamoPersistenceTests {
         return usuarios.estudiante();
     }
 
-    private Ejemplar ejemplar(String codigo) {
-        return ejemplares.findByCodigo(codigo).orElseThrow();
+    /** Copia de los datos de ejemplo (V4/V15/V16): EJ-0001..EJ-0004. */
+    private EjemplarCirculacion ejemplar(String codigo) {
+        return copias.findById(datos.idCopia(codigo)).orElseThrow();
     }
 
     /** Guarda los cambios y vacía la caché de JPA para leer lo que de verdad hay en la base de datos. */
@@ -55,7 +56,7 @@ class PrestamoPersistenceTests {
         jdbc.update("""
             INSERT INTO prestamos (ejemplar_id, usuario_id, fecha_prestamo, fecha_vencimiento, fecha_devolucion, estado)
             VALUES (?, ?, ?, ?, ?, ?)
-            """, ejemplar("EJ-0004").getId(), usuarioId, INICIO, vencimiento, devolucion, estado);
+            """, ejemplar("EJ-0004").getEjemplarId(), usuarioId, INICIO, vencimiento, devolucion, estado);
     }
 
     // --- La clase Prestamo se guarda bien ---

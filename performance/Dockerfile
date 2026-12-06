@@ -1,5 +1,5 @@
 FROM eclipse-temurin:21-jre
-# JAR: monolito-0.0.1-SNAPSHOT.jar, usuarios-service-0.0.1-SNAPSHOT.jar o gateway-0.0.1-SNAPSHOT.jar
+# JAR: monolito-0.0.1-SNAPSHOT.jar, usuarios-service-0.0.1-SNAPSHOT.jar, catalogo-service-0.0.1-SNAPSHOT.jar o gateway-0.0.1-SNAPSHOT.jar
 ARG JAR=monolito-0.0.1-SNAPSHOT.jar
 WORKDIR /app
 COPY ${JAR} app.jar

@@ -60,3 +60,12 @@ test("errores de red y JSON inválido permiten comprobar después el estado", as
   mockApi(t, () => new Response("<html>Error</html>"));
   await assert.rejects(getMyWaitlist(), WaitlistError);
 });
+
+test("las solicitudes con título null (Catálogo caído) se muestran como no disponibles", async (t) => {
+  mockApi(t, (url) => url === "/api/espera/mias"
+    ? Response.json([{ ...solicitud, titulo: null }, solicitud])
+    : Response.json({ ...solicitud, titulo: null }, { status: 201 }));
+  const lista = await getMyWaitlist();
+  assert.deepEqual(lista.map((s) => s.titulo), ["Título no disponible", "Libro"]);
+  assert.equal((await joinWaitlist(25)).titulo, "Título no disponible");
+});

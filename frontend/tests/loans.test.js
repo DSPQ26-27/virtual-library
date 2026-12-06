@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { formatDueDate, LoanError, requestLoan } from "../src/services/loans.js";
+import { formatDueDate, LoanError, requestLoan, TITULO_NO_DISPONIBLE } from "../src/services/loans.js";
 import { isStudent } from "../src/auth/roles.js";
 
 // Pruebas de la solicitud de préstamos en el frontend (#59).
@@ -130,4 +130,11 @@ test("formatDueDate muestra la fecha en formato español", () => {
   assert.equal(formatDueDate("2026-01-05T23:59:59.123456"), "05/01/2026");
   assert.equal(formatDueDate("no es una fecha"), "");
   assert.equal(formatDueDate(null), "");
+});
+
+test("requestLoan acepta el préstamo aunque Catálogo no devuelva el título", async (t) => {
+  mockApi(t, async () => Response.json({ ...loan, titulo: null }, { status: 201 }));
+  const resultado = await requestLoan(5);
+  assert.equal(resultado.titulo, TITULO_NO_DISPONIBLE);
+  assert.equal(resultado.ejemplarCodigo, "EJ-0001");
 });

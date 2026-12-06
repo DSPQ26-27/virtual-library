@@ -26,11 +26,15 @@ import static org.springframework.web.servlet.function.RequestPredicates.path;
  *       servicios dentro de la red de Docker, protegida además con {@code X-Internal-Token}.</li>
  *   <li>{@code GET /api/health}: respuesta del propio gateway, sin depender de los servicios.</li>
  *   <li>{@code /api/auth/**} y {@code /api/usuarios/**}: servicio de Usuarios.</li>
- *   <li>Resto de {@code /api/**}, {@code /v3/api-docs/**} y Swagger UI: monolito.</li>
+ *   <li>{@code /api/libros/**} (incluye categorías y ejemplares) y {@code /api/materias/**}: servicio de
+ *       Catálogo.</li>
+ *   <li>{@code /api/importaciones/**}: servicio de Importación.</li>
+ *   <li>Resto de {@code /api/**} (préstamos, lista de espera), {@code /v3/api-docs/**} y Swagger UI:
+ *       monolito.</li>
  * </ol>
  * El proxy reenvía cabeceras y cookies sin tocarlas ({@code Cookie}, {@code Set-Cookie},
  * {@code X-CSRF-TOKEN}), así que la cookie XSRF-TOKEN que crea Usuarios sirve también para las
- * peticiones que van al monolito: ambos validan el token CSRF de forma stateless.
+ * peticiones que van a Catálogo, Importación y al monolito: ambos validan el token CSRF de forma stateless.
  */
 @Configuration(proxyBeanMethods = false)
 class RutasGateway {
@@ -40,7 +44,9 @@ class RutasGateway {
     @Bean
     RouterFunction<ServerResponse> rutas(
             @Value("${servicios.usuarios.url:http://localhost:8081}") URI usuarios,
-            @Value("${servicios.monolito.url:http://localhost:8082}") URI monolito) {
+            @Value("${servicios.catalogo.url:http://localhost:8082}") URI catalogo,
+            @Value("${servicios.importacion.url:http://localhost:8084}") URI importacion,
+            @Value("${servicios.monolito.url:http://localhost:8083}") URI monolito) {
         return route("api-interna-bloqueada")
                 .route(INTERNA, RutasGateway::noEncontrada)
                 .build()
@@ -52,6 +58,15 @@ class RutasGateway {
             .and(route("usuarios")
                 .route(path("/api/auth/**").or(path("/api/usuarios/**")), http())
                 .before(uri(usuarios))
+                .build())
+            .and(route("catalogo")
+                .route(path("/api/libros").or(path("/api/libros/**"))
+                    .or(path("/api/materias")).or(path("/api/materias/**")), http())
+                .before(uri(catalogo))
+                .build())
+            .and(route("importacion")
+                .route(path("/api/importaciones").or(path("/api/importaciones/**")), http())
+                .before(uri(importacion))
                 .build())
             .and(route("monolito")
                 .route(path("/api/**").or(path("/v3/api-docs/**")).or(path("/v3/api-docs"))

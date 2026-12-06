@@ -109,10 +109,11 @@ class SecurityConfigTests {
     }
 
     @Test
-    void catalogWritesRequireStaffAndCsrf() throws Exception {
-        mvc.perform(post("/api/libros").with(user("student").roles("STUDENT")).with(csrf()))
+    void otherWritesRequireAKnownRoleAndCsrf() throws Exception {
+        // El catálogo ya no vive aquí (catalogo-service, #102): el resto de rutas solo exige rol conocido y CSRF.
+        mvc.perform(post("/api/libros").with(user("other").roles("OTHER")).with(csrf()))
             .andExpect(status().isForbidden());
-        for (String role : new String[]{"LIBRARIAN", "ADMIN"}) {
+        for (String role : new String[]{"STUDENT", "LIBRARIAN", "ADMIN"}) {
             mvc.perform(post("/api/libros").with(user("staff").roles(role)).with(csrf()))
                 .andExpect(status().isOk());
             mvc.perform(post("/api/libros").with(user("staff").roles(role)))

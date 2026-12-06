@@ -18,12 +18,20 @@ const MESSAGES = {
   409: "No se ha podido realizar el préstamo.",
 };
 
+/** Texto que se muestra si Catálogo no responde y el backend envía el título como null. */
+export const TITULO_NO_DISPONIBLE = "Título no disponible";
+
+/** Sustituye un título null (datos incompletos) por un texto visible; no modifica el original. */
+export function conTitulo(item) {
+  return item.titulo === null ? { ...item, titulo: TITULO_NO_DISPONIBLE } : item;
+}
+
 /** Comprueba que la respuesta tiene los datos que va a mostrar la pantalla. */
 function isLoan(loan) {
   return (
     loan !== null && typeof loan === "object" &&
     Number.isSafeInteger(loan.id) && Number.isSafeInteger(loan.libroId) &&
-    typeof loan.titulo === "string" && typeof loan.ejemplarCodigo === "string" &&
+    (typeof loan.titulo === "string" || loan.titulo === null) && typeof loan.ejemplarCodigo === "string" &&
     typeof loan.fechaVencimiento === "string" && loan.estado === "ACTIVO"
   );
 }
@@ -59,7 +67,7 @@ export async function requestLoan(libroId) {
     // Respuesta vacía o no JSON: se trata como error genérico.
   }
 
-  if (response.status === 201 && isLoan(body)) return body;
+  if (response.status === 201 && isLoan(body)) return conTitulo(body);
   if (response.status === 201) {
     throw new LoanError("La respuesta del servidor no tiene el formato esperado.", 201);
   }
@@ -83,7 +91,7 @@ function isListedLoan(loan, estado) {
   return loan && typeof loan === "object" &&
     Number.isSafeInteger(loan.id) && loan.id > 0 &&
     Number.isSafeInteger(loan.libroId) && loan.libroId > 0 &&
-    typeof loan.titulo === "string" && loan.titulo.trim().length > 0 &&
+    (loan.titulo === null || (typeof loan.titulo === "string" && loan.titulo.trim().length > 0)) &&
     typeof loan.fechaPrestamo === "string" && Boolean(formatDueDate(loan.fechaPrestamo)) &&
     typeof loan.fechaVencimiento === "string" && Boolean(formatDueDate(loan.fechaVencimiento)) &&
     Number.isInteger(loan.numeroRenovaciones) && loan.numeroRenovaciones >= 0 && loan.numeroRenovaciones <= 2 &&
@@ -117,7 +125,7 @@ export async function getMyLoans({ signal } = {}) {
         !data.historial.every((loan) => loan && ["DEVUELTO", "CANCELADO"].includes(loan.estado) && isListedLoan(loan, loan.estado))) {
       throw new LoanError("La respuesta de préstamos no tiene el formato esperado.");
     }
-    return data;
+    return { ...data, activos: data.activos.map(conTitulo), historial: data.historial.map(conTitulo) };
   } catch (error) {
     if (signal?.aborted || error instanceof LoanError) throw error;
     throw new LoanError(timeout.aborted ? "El servidor tarda demasiado en responder. Inténtalo más tarde." :

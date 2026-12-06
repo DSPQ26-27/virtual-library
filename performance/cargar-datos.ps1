@@ -7,6 +7,9 @@ $project = $env:BIBLIOTECA_PERF_PROJECT
 if ($project -notmatch '^biblioteca-perf-[a-f0-9]{32}$') { throw 'Proyecto no válido.' }
 $sql = @"
 BEGIN;
+-- Desde #102 el catalogo es del esquema "catalogo" (catalogo-service); la circulacion de cada copia
+-- vive en public.ejemplares_circulacion (monolito, sin currentSchema en este entorno).
+SET LOCAL search_path TO catalogo, public;
 DELETE FROM ejemplares WHERE libro_id IN (SELECT id FROM libros WHERE isbn IN
  ('978-84-376-0494-7','978-84-9759-381-9','978-84-206-5121-6','978-01-3235-088-4'));
 DELETE FROM libros WHERE isbn IN
@@ -37,10 +40,15 @@ INSERT INTO ejemplares (libro_id,codigo,estado,activo)
 SELECT l.id, 'PERF-' || l.isbn, CASE WHEN (substring(l.isbn,4,9)::int % 3)=0 THEN 'PRESTADO' ELSE 'DISPONIBLE' END,
  (substring(l.isbn,4,9)::int % 7)<>0
 FROM libros l WHERE l.isbn LIKE '978%' ON CONFLICT (codigo) DO NOTHING;
+INSERT INTO public.ejemplares_circulacion AS c (ejemplar_id, libro_id, activo, libro_retirado, estado, version, codigo)
+SELECT e.id, e.libro_id, e.activo, l.retirado, e.estado, 0, e.codigo
+FROM ejemplares e JOIN libros l ON l.id = e.libro_id
+ON CONFLICT (ejemplar_id) DO UPDATE SET libro_id = EXCLUDED.libro_id, activo = EXCLUDED.activo,
+  libro_retirado = EXCLUDED.libro_retirado, estado = EXCLUDED.estado, codigo = EXCLUDED.codigo;
 ANALYZE libros;
 ANALYZE ejemplares;
 COMMIT;
-SELECT count(*) AS libros FROM libros;
+SELECT count(*) AS libros FROM catalogo.libros;
 "@
 $sql | & docker exec -i "$project-db-1" psql -U perf_user -d biblioteca_performance -v ON_ERROR_STOP=1
 if ($LASTEXITCODE -ne 0) { throw 'No se pudieron preparar los datos.' }

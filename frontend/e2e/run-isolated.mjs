@@ -11,7 +11,8 @@ const backend = path.resolve(frontend, '../backend');
 const initPostgres = path.resolve(frontend, '../docker/postgres/init');
 // Base única "biblioteca" con un esquema y un rol por servicio, como compose.microservicios.yml.
 const DB = 'biblioteca';
-const ROLES = { usuarios: ['usuarios_user', 'e2e_usuarios'], monolito: ['monolito_user', 'e2e_monolito'] };
+const ROLES = { usuarios: ['usuarios_user', 'e2e_usuarios'], monolito: ['monolito_user', 'e2e_monolito'],
+  catalogo: ['catalogo_user', 'e2e_catalogo'], importacion: ['importacion_user', 'e2e_importacion'] };
 const name = `biblioteca-e2e-${randomUUID().slice(0, 12)}`;
 const children = [];
 let containerId;
@@ -70,6 +71,7 @@ try {
   containerId = docker(['run', '-d', '--rm', '--name', name, '--label', `biblioteca.e2e=${name}`,
     '-e', `POSTGRES_DB=${DB}`, '-e', 'POSTGRES_USER=e2e_admin', '-e', 'POSTGRES_PASSWORD=e2e_password',
     '-e', `USUARIOS_DB_PASSWORD=${ROLES.usuarios[1]}`, '-e', `MONOLITO_DB_PASSWORD=${ROLES.monolito[1]}`,
+    '-e', `CATALOGO_DB_PASSWORD=${ROLES.catalogo[1]}`, '-e', `IMPORTACION_DB_PASSWORD=${ROLES.importacion[1]}`,
     '-v', `${initPostgres}:/docker-entrypoint-initdb.d:ro`, '-p', '127.0.0.1::5432', 'postgres:17.11']);
   const mapping = docker(['port', containerId, '5432/tcp']);
   const dbPort = Number(mapping.match(/:(\d+)$/)?.[1]);
@@ -86,6 +88,7 @@ try {
   }
   if (!dbReady) throw new Error('PostgreSQL E2E no está listo');
   const usuariosPort = await port(); const monolitoPort = await port();
+  const catalogoPort = await port(); const importacionPort = await port();
   const backendPort = await port(); const frontendPort = await port();
   const jdbc = `jdbc:postgresql://127.0.0.1:${dbPort}/${DB}`;
   const common = { ...process.env, SPRING_DATASOURCE_DRIVER_CLASS_NAME: 'org.postgresql.Driver',
@@ -107,17 +110,36 @@ try {
     ...common, SERVER_PORT: String(monolitoPort), SPRING_DATASOURCE_URL: `${jdbc}?currentSchema=monolito,public`,
     SPRING_DATASOURCE_USERNAME: ROLES.monolito[0], SPRING_DATASOURCE_PASSWORD: ROLES.monolito[1],
     DB_PASSWORD: ROLES.monolito[1], SPRING_JPA_SHOW_SQL: 'false',
-    SERVICIOS_USUARIOS_URL: `http://127.0.0.1:${usuariosPort}` } });
+    SERVICIOS_USUARIOS_URL: `http://127.0.0.1:${usuariosPort}`, SERVICIOS_CATALOGO_URL: `http://127.0.0.1:${catalogoPort}` } });
   await ready(`http://127.0.0.1:${monolitoPort}/api/health`, monolito, /Started BackendApplication/);
+  // Perfil dev de Catálogo: los mismos libros 1-4 y copias 1-4 que la V4/V15 del monolito.
+  const catalogo = start(mvn, [repo, '-pl', 'catalogo-service', '-am', 'spring-boot:run', '-q'], { cwd: backend, env: {
+    ...common, SERVER_PORT: String(catalogoPort), SPRING_PROFILES_ACTIVE: 'dev',
+    SPRING_DATASOURCE_URL: `${jdbc}?currentSchema=catalogo,public`,
+    SPRING_DATASOURCE_USERNAME: ROLES.catalogo[0], CATALOGO_DB_PASSWORD: ROLES.catalogo[1], SPRING_JPA_SHOW_SQL: 'false',
+    SERVICIOS_PRESTAMOS_URL: `http://127.0.0.1:${monolitoPort}` } });
+  await ready(`http://127.0.0.1:${catalogoPort}/actuator/health`, catalogo, /Started CatalogoApplication/);
+  const importacion = start(mvn, [repo, '-pl', 'importacion-service', '-am', 'spring-boot:run', '-q'], { cwd: backend, env: {
+    ...common, SERVER_PORT: String(importacionPort), SPRING_DATASOURCE_URL: `${jdbc}?currentSchema=importacion`,
+    SPRING_DATASOURCE_USERNAME: ROLES.importacion[0], IMPORTACION_DB_PASSWORD: ROLES.importacion[1],
+    SERVICIOS_CATALOGO_URL: `http://127.0.0.1:${catalogoPort}` } });
+  await ready(`http://127.0.0.1:${importacionPort}/actuator/health`, importacion, /Started ImportacionApplication/);
   const gateway = start(mvn, [repo, '-pl', 'gateway', '-am', 'spring-boot:run', '-q'], { cwd: backend, env: {
     ...common, SERVER_PORT: String(backendPort),
-    SERVICIOS_USUARIOS_URL: `http://127.0.0.1:${usuariosPort}`, SERVICIOS_MONOLITO_URL: `http://127.0.0.1:${monolitoPort}` } });
+    SERVICIOS_USUARIOS_URL: `http://127.0.0.1:${usuariosPort}`, SERVICIOS_MONOLITO_URL: `http://127.0.0.1:${monolitoPort}`,
+    SERVICIOS_CATALOGO_URL: `http://127.0.0.1:${catalogoPort}`, SERVICIOS_IMPORTACION_URL: `http://127.0.0.1:${importacionPort}` } });
   await ready(`http://127.0.0.1:${backendPort}/api/health`, gateway, /Started GatewayApplication/);
   const env = common;
-  execFileSync('docker', ['exec', '-i', containerId, 'psql', '-X', '-v', 'ON_ERROR_STOP=1', '-U', ROLES.monolito[0], '-d', DB], {
+  // Libros y copias en el esquema de Catálogo; la circulación del monolito se completa con la
+  // sincronización interna de Catálogo (la misma que usa la importación).
+  execFileSync('docker', ['exec', '-i', containerId, 'psql', '-X', '-v', 'ON_ERROR_STOP=1', '-U', ROLES.catalogo[0], '-d', DB], {
     input: `INSERT INTO libros (titulo, autor, categoria) SELECT 'E2E Pagina ' || lpad(i::text, 2, '0'), 'Autor E2E', 'Categoria E2E' FROM generate_series(1, 25) i;
 INSERT INTO libros (titulo, autor, categoria) VALUES ('E2E Prestamo', 'Autor E2E', 'Categoria E2E'), ('E2E FIFO', 'Autor E2E', 'Categoria E2E');
 INSERT INTO ejemplares (libro_id, codigo) SELECT id, 'COPIA-' || id FROM libros WHERE titulo IN ('E2E Prestamo', 'E2E FIFO');`, stdio: ['pipe', 'inherit', 'inherit'] });
+  const sincronizacion = await fetch(`http://127.0.0.1:${catalogoPort}/internal/importacion/sincronizacion`, {
+    method: 'POST', headers: { 'X-Internal-Token': common.INTERNAL_TOKEN }, signal: AbortSignal.timeout(30_000) });
+  if (!sincronizacion.ok) throw new Error(`Sincronización de circulación fallida: HTTP ${sincronizacion.status}`);
+  console.log('Circulación sincronizada:', await sincronizacion.text());
   const vite = start(process.execPath, ['node_modules/vite/bin/vite.js', '--config', 'e2e/vite.config.js', '--host', '127.0.0.1', '--port', String(frontendPort), '--strictPort'], { cwd: frontend, env });
   await ready(env.E2E_BASE_URL, vite, /VITE v.*ready in/);
   const tests = start(process.execPath, ['node_modules/@playwright/test/cli.js', 'test'], { cwd: frontend, env });

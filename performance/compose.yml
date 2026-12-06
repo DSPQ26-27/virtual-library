@@ -15,7 +15,8 @@ services:
     networks: [perf]
   # Desde #100/#101 el login vive en usuarios-service y la entrada es el gateway: el monolito
   # ("backend", sin puerto publicado) consulta a Usuarios por /internal con PERF_INTERNAL_TOKEN.
-  # Los tres usan la misma base temporal; Usuarios crea sus tablas en el esquema "usuarios".
+  # Desde #102 el catálogo (/api/libros) lo sirve catalogo-service, con sus tablas en el esquema
+  # "catalogo". Todos usan la misma base temporal; Usuarios crea las suyas en el esquema "usuarios".
   backend:
     build:
       context: ../backend/monolito/target
@@ -31,6 +32,25 @@ services:
       JWT_SECRET: ${PERF_JWT_SECRET:?Defina un secreto JWT temporal de al menos 32 bytes}
       INTERNAL_TOKEN: ${PERF_INTERNAL_TOKEN:?Defina un token interno temporal}
       SERVICIOS_USUARIOS_URL: http://usuarios:8081
+      SERVICIOS_CATALOGO_URL: http://catalogo:8082
+    depends_on:
+      db:
+        condition: service_healthy
+    networks: [perf]
+  catalogo:
+    build:
+      context: ../backend/catalogo-service/target
+      dockerfile: ../../../performance/Dockerfile
+      args:
+        JAR: catalogo-service-0.0.1-SNAPSHOT.jar
+    environment:
+      SERVER_PORT: 8082
+      SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/biblioteca_performance?currentSchema=catalogo,public
+      SPRING_DATASOURCE_USERNAME: perf_user
+      SPRING_DATASOURCE_PASSWORD: ${PERF_DB_PASSWORD:?Defina una contraseña temporal exclusiva}
+      JWT_SECRET: ${PERF_JWT_SECRET:?Defina un secreto JWT temporal de al menos 32 bytes}
+      INTERNAL_TOKEN: ${PERF_INTERNAL_TOKEN:?Defina un token interno temporal}
+      SERVICIOS_PRESTAMOS_URL: http://backend:8082
     depends_on:
       db:
         condition: service_healthy
@@ -62,7 +82,8 @@ services:
       SERVER_PORT: 8080
       SERVICIOS_USUARIOS_URL: http://usuarios:8081
       SERVICIOS_MONOLITO_URL: http://backend:8082
-    depends_on: [backend, usuarios]
+      SERVICIOS_CATALOGO_URL: http://catalogo:8082
+    depends_on: [backend, usuarios, catalogo]
     ports:
       - "127.0.0.1:${PERF_HTTP_PORT:?Defina un puerto local}:8080"
     networks: [perf]

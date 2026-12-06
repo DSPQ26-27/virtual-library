@@ -16,11 +16,13 @@ import org.springframework.test.context.DynamicPropertySource;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-/** Enrutado del gateway contra dos servicios simulados (Usuarios y monolito). */
+/** Enrutado del gateway contra cuatro servicios simulados (Usuarios, Catálogo, Importación y monolito). */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 class GatewayRoutingTests {
 
     static final BackendFalso USUARIOS = arrancar("usuarios");
+    static final BackendFalso CATALOGO = arrancar("catalogo");
+    static final BackendFalso IMPORTACION = arrancar("importacion");
     static final BackendFalso MONOLITO = arrancar("monolito");
 
     static BackendFalso arrancar(String nombre) {
@@ -34,12 +36,16 @@ class GatewayRoutingTests {
     @DynamicPropertySource
     static void destinos(DynamicPropertyRegistry registro) {
         registro.add("servicios.usuarios.url", USUARIOS::url);
+        registro.add("servicios.catalogo.url", CATALOGO::url);
+        registro.add("servicios.importacion.url", IMPORTACION::url);
         registro.add("servicios.monolito.url", MONOLITO::url);
     }
 
     @AfterAll
     static void parar() {
         USUARIOS.close();
+        CATALOGO.close();
+        IMPORTACION.close();
         MONOLITO.close();
     }
 
@@ -49,6 +55,8 @@ class GatewayRoutingTests {
     @BeforeEach
     void limpiar() {
         USUARIOS.limpiar();
+        CATALOGO.limpiar();
+        IMPORTACION.limpiar();
         MONOLITO.limpiar();
     }
 
@@ -69,15 +77,57 @@ class GatewayRoutingTests {
     }
 
     @Test
+    void librosCategoriasEjemplaresYMateriasVanAlCatalogo() throws Exception {
+        for (String ruta : new String[]{"/api/libros?q=java&page=0", "/api/libros", "/api/libros/categorias",
+                "/api/libros/5", "/api/libros/5/ejemplares", "/api/materias", "/api/materias/12"}) {
+            HttpResponse<String> respuesta = get(ruta);
+            assertEquals(200, respuesta.statusCode(), ruta);
+            assertTrue(respuesta.body().contains("\"servicio\":\"catalogo\""), ruta);
+        }
+        assertEquals("/api/libros?q=java&page=0", CATALOGO.recibidas().getFirst().ruta());
+        assertTrue(MONOLITO.recibidas().isEmpty());
+        assertTrue(IMPORTACION.recibidas().isEmpty());
+    }
+
+    @Test
+    void importacionesVanAlServicioDeImportacion() throws Exception {
+        for (String ruta : new String[]{"/api/importaciones", "/api/importaciones/3"}) {
+            HttpResponse<String> respuesta = get(ruta);
+            assertEquals(200, respuesta.statusCode(), ruta);
+            assertTrue(respuesta.body().contains("\"servicio\":\"importacion\""), ruta);
+        }
+        HttpResponse<String> lanzar = cliente.send(HttpRequest.newBuilder(
+                URI.create("http://localhost:" + puerto + "/api/importaciones"))
+            .header("X-CSRF-TOKEN", "t").POST(HttpRequest.BodyPublishers.noBody()).build(),
+            HttpResponse.BodyHandlers.ofString());
+        assertEquals(200, lanzar.statusCode());
+        assertEquals("POST", IMPORTACION.recibidas().getLast().metodo());
+        assertEquals("t", IMPORTACION.recibidas().getLast().cabecera("X-CSRF-TOKEN"));
+        assertTrue(CATALOGO.recibidas().isEmpty());
+        assertTrue(MONOLITO.recibidas().isEmpty());
+    }
+
+    @Test
+    void prefijosParecidosNoSeConfunden() throws Exception {
+        for (String ruta : new String[]{"/api/librosx", "/api/materiasx", "/api/importacionesx"}) {
+            assertTrue(get(ruta).body().contains("\"servicio\":\"monolito\""), ruta);
+        }
+        assertTrue(CATALOGO.recibidas().isEmpty());
+        assertTrue(IMPORTACION.recibidas().isEmpty());
+    }
+
+    @Test
     void elRestoDeLaApiYOpenApiVanAlMonolito() throws Exception {
-        for (String ruta : new String[]{"/api/libros?q=java&page=0", "/api/prestamos/mios", "/api/authors",
+        for (String ruta : new String[]{"/api/prestamos/mios", "/api/espera/mias", "/api/authors",
                 "/v3/api-docs", "/v3/api-docs/swagger-config", "/swagger-ui/index.html", "/swagger-ui.html"}) {
             HttpResponse<String> respuesta = get(ruta);
             assertEquals(200, respuesta.statusCode(), ruta);
             assertTrue(respuesta.body().contains("\"servicio\":\"monolito\""), ruta);
         }
-        assertEquals("/api/libros?q=java&page=0", MONOLITO.recibidas().getFirst().ruta());
+        assertEquals("/api/prestamos/mios", MONOLITO.recibidas().getFirst().ruta());
         assertTrue(USUARIOS.recibidas().isEmpty());
+        assertTrue(CATALOGO.recibidas().isEmpty());
+        assertTrue(IMPORTACION.recibidas().isEmpty());
     }
 
     @Test
@@ -116,7 +166,8 @@ class GatewayRoutingTests {
 
     @Test
     void laApiInternaNoSeExpone() throws Exception {
-        for (String ruta : new String[]{"/internal", "/internal/usuarios/1/estado"}) {
+        for (String ruta : new String[]{"/internal", "/internal/usuarios/1/estado", "/internal/ejemplares/estado",
+                "/internal/importacion/recuento", "/internal/libros/3/retirada"}) {
             HttpResponse<String> respuesta = get(ruta);
             assertEquals(404, respuesta.statusCode(), ruta);
             assertTrue(respuesta.headers().firstValue("Content-Type").orElseThrow().startsWith("application/problem+json"));
@@ -128,6 +179,8 @@ class GatewayRoutingTests {
             HttpResponse.BodyHandlers.ofString());
         assertEquals(404, post.statusCode());
         assertTrue(USUARIOS.recibidas().isEmpty());
+        assertTrue(CATALOGO.recibidas().isEmpty());
+        assertTrue(IMPORTACION.recibidas().isEmpty());
         assertTrue(MONOLITO.recibidas().isEmpty());
     }
 

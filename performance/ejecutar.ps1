@@ -36,7 +36,7 @@ try {
     & docker compose -p $project -f compose.yml up -d --build
     if ($LASTEXITCODE -ne 0) { throw 'No se pudo arrancar el entorno aislado.' }
     $ready = $false
-    $arranques = @{ backend = 'Started BackendApplication'; usuarios = 'Started UsuariosApplication'; gateway = 'Started GatewayApplication' }
+    $arranques = @{ backend = 'Started BackendApplication'; usuarios = 'Started UsuariosApplication'; catalogo = 'Started CatalogoApplication'; gateway = 'Started GatewayApplication' }
     for ($i = 0; $i -lt 90; $i++) {
         $pendientes = @($arranques.Keys | Where-Object {
             (& docker logs "$project-$_-1" 2>&1 | Out-String) -notmatch $arranques[$_] })

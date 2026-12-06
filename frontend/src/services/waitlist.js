@@ -1,4 +1,5 @@
 import { csrfToken } from "./session.js";
+import { conTitulo } from "./loans.js";
 
 export class WaitlistError extends Error {
   constructor(message, status = 0) {
@@ -11,7 +12,7 @@ export class WaitlistError extends Error {
 function isRequest(item) {
   return item && Number.isSafeInteger(item.id) && item.id > 0 &&
     Number.isSafeInteger(item.libroId) && item.libroId > 0 &&
-    typeof item.titulo === "string" && typeof item.fechaSolicitud === "string" &&
+    (typeof item.titulo === "string" || item.titulo === null) && typeof item.fechaSolicitud === "string" &&
     ["PENDIENTE", "ASIGNADA", "CANCELADA"].includes(item.estado);
 }
 
@@ -34,7 +35,7 @@ async function request(path, { method = "GET", data, signal } = {}) {
     }
     const valid = method === "GET" ? Array.isArray(body) && body.every(isRequest) : isRequest(body);
     if (!valid) throw new WaitlistError("La respuesta de reservas no tiene el formato esperado.");
-    return body;
+    return Array.isArray(body) ? body.map(conTitulo) : conTitulo(body);
   } catch (error) {
     if (signal?.aborted || error instanceof WaitlistError) throw error;
     throw new WaitlistError("No se pudo confirmar la operación. Actualiza Mis reservas para comprobar su estado.");

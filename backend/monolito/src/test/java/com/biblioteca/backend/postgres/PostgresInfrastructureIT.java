@@ -33,8 +33,8 @@ class PostgresInfrastructureIT {
         assertTrue(entityManagerFactory.isOpen());
         assertEquals(0, flyway.info().pending().length);
         assertTrue(flyway.validateWithResult().validationSuccessful);
-        assertEquals(14, jdbc.queryForObject("SELECT count(*) FROM flyway_schema_history WHERE success", Integer.class));
-        assertEquals(List.of("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14"),
+        assertEquals(16, jdbc.queryForObject("SELECT count(*) FROM flyway_schema_history WHERE success", Integer.class));
+        assertEquals(List.of("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16"),
             jdbc.queryForList("SELECT version FROM flyway_schema_history WHERE success ORDER BY installed_rank", String.class));
     }
 
@@ -64,7 +64,7 @@ class PostgresInfrastructureIT {
             SELECT count(*) FROM pg_constraint
             WHERE contype = 'f' AND confrelid = 'usuarios'::regclass
             """, Integer.class));
-        assertEquals(List.of("prestamos_ejemplar_id_fkey", "solicitudes_espera_libro_id_fkey"), jdbc.queryForList("""
+        assertEquals(List.of("fk_prestamos_circulacion"), jdbc.queryForList("""
             SELECT conname FROM pg_constraint WHERE contype = 'f'
               AND conrelid IN ('prestamos'::regclass, 'solicitudes_espera'::regclass)
             ORDER BY conname
@@ -72,5 +72,26 @@ class PostgresInfrastructureIT {
         assertEquals(1, jdbc.queryForObject(
             "SELECT count(*) FROM information_schema.tables WHERE table_schema = current_schema() AND table_name = 'usuarios'",
             Integer.class));
+    }
+
+    @Test
+    void v16DesacoplaElCatalogoSinBorrarSusTablas() {
+        // Catálogo es ahora otro servicio: ninguna FK de circulación apunta a libros ni ejemplares (#102).
+        assertEquals(0, jdbc.queryForObject("""
+            SELECT count(*) FROM pg_constraint
+            WHERE contype = 'f' AND confrelid IN ('libros'::regclass, 'ejemplares'::regclass)
+              AND conrelid NOT IN ('ejemplares'::regclass, 'libro_materias'::regclass)
+            """, Integer.class));
+        // Las tablas antiguas se conservan (con comentario) hasta migrar los datos a catalogo.
+        for (String tabla : List.of("libros", "ejemplares", "materias", "libro_materias")) {
+            String comentario = jdbc.queryForObject("SELECT obj_description(?::regclass, 'pg_class')", String.class, tabla);
+            assertNotNull(comentario, tabla);
+            assertTrue(comentario.contains("V16"), comentario);
+        }
+        // El código de cada copia pasa a circulación (lo muestran los préstamos)
+        assertEquals(0, jdbc.queryForObject("""
+            SELECT count(*) FROM ejemplares_circulacion c JOIN ejemplares e ON e.id = c.ejemplar_id
+            WHERE c.codigo IS DISTINCT FROM e.codigo
+            """, Integer.class));
     }
 }

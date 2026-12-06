@@ -1,7 +1,7 @@
 package com.biblioteca.backend.espera;
 
-import com.biblioteca.backend.catalogo.*;
 import com.biblioteca.backend.prestamo.*;
+import com.biblioteca.backend.pruebas.CirculacionDePrueba;
 import com.biblioteca.backend.usuarios.EstadoUsuario;
 import com.biblioteca.backend.usuarios.UsuariosFalsos;
 import java.util.UUID;
@@ -21,8 +21,8 @@ class ConcurrenciaEsperaTests {
     @Autowired PrestamoService prestamosService;
     @Autowired SolicitudEsperaService espera;
     @Autowired UsuariosFalsos usuarios;
-    @Autowired LibroRepository libros;
-    @Autowired EjemplarRepository ejemplares;
+    @Autowired CirculacionDePrueba datosPrueba;
+    @Autowired EjemplarCirculacionRepository copias;
     @Autowired PrestamoRepository prestamos;
     @Autowired SolicitudEsperaRepository solicitudes;
     @Autowired PlatformTransactionManager manager;
@@ -35,11 +35,10 @@ class ConcurrenciaEsperaTests {
         return usuarios.estudiante();
     }
 
-    private Long prestamo(Libro libro, EstadoUsuario propietario) {
-        Ejemplar ejemplar = new Ejemplar(libro, UUID.randomUUID().toString());
-        ejemplar.prestar();
-        ejemplares.saveAndFlush(ejemplar);
-        return prestamos.saveAndFlush(new Prestamo(ejemplar, propietario.id())).getId();
+    private Long prestamo(long libro, EstadoUsuario propietario) {
+        long ejemplar = datosPrueba.copia(libro, UUID.randomUUID().toString());
+        datosPrueba.marcarPrestada(ejemplar);
+        return prestamos.saveAndFlush(new Prestamo(copias.findById(ejemplar).orElseThrow(), propietario.id())).getId();
     }
 
     private Datos crear() {
@@ -47,12 +46,12 @@ class ConcurrenciaEsperaTests {
             EstadoUsuario propietario = usuario();
             EstadoUsuario primero = usuario();
             EstadoUsuario segundo = usuario();
-            Libro libro = libros.saveAndFlush(new Libro(null, "Concurrencia", "Autor", null, "Pruebas", 2020));
+            long libro = datosPrueba.libro("Concurrencia").id();
             Long prestamoA = prestamo(libro, propietario);
             Long prestamoB = prestamo(libro, propietario);
-            Long solicitudA = espera.apuntarse(primero.id(), libro.getId()).id();
-            Long solicitudB = espera.apuntarse(segundo.id(), libro.getId()).id();
-            return new Datos(propietario.id(), primero.id(), segundo.id(), libro.getId(),
+            Long solicitudA = espera.apuntarse(primero.id(), libro).id();
+            Long solicitudB = espera.apuntarse(segundo.id(), libro).id();
+            return new Datos(propietario.id(), primero.id(), segundo.id(), libro,
                     prestamoA, prestamoB, solicitudA, solicitudB);
         });
     }
@@ -89,17 +88,12 @@ class ConcurrenciaEsperaTests {
     }
 
     private void limpiar(Datos datos) {
-        new TransactionTemplate(manager).executeWithoutResult(status -> {
-            jdbc.update("DELETE FROM solicitudes_espera WHERE libro_id = ?", datos.libro());
-            jdbc.update("DELETE FROM prestamos WHERE ejemplar_id IN (SELECT id FROM ejemplares WHERE libro_id = ?)", datos.libro());
-            jdbc.update("DELETE FROM ejemplares WHERE libro_id = ?", datos.libro());
-            jdbc.update("DELETE FROM libros WHERE id = ?", datos.libro());
-        });
+        datosPrueba.borrar(datos.libro());
     }
 
     private void comprobarEjemplaresSinDuplicados(Datos datos) {
         Long duplicados = jdbc.queryForObject("SELECT COUNT(*) FROM (SELECT p.ejemplar_id FROM prestamos p "
-                + "JOIN ejemplares e ON e.id = p.ejemplar_id WHERE e.libro_id = ? AND p.estado = 'ACTIVO' "
+                + "JOIN ejemplares_circulacion e ON e.ejemplar_id = p.ejemplar_id WHERE e.libro_id = ? AND p.estado = 'ACTIVO' "
                 + "GROUP BY p.ejemplar_id HAVING COUNT(*) > 1) duplicados", Long.class, datos.libro());
         assertEquals(0L, duplicados);
     }

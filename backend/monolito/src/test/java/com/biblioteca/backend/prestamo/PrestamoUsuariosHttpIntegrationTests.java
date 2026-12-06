@@ -1,10 +1,7 @@
 package com.biblioteca.backend.prestamo;
 
 import com.biblioteca.backend.BackendApplication;
-import com.biblioteca.backend.catalogo.Ejemplar;
-import com.biblioteca.backend.catalogo.EjemplarRepository;
-import com.biblioteca.backend.catalogo.Libro;
-import com.biblioteca.backend.catalogo.LibroRepository;
+import com.biblioteca.backend.pruebas.CirculacionDePrueba;
 import com.biblioteca.backend.espera.SolicitudEspera;
 import com.biblioteca.backend.espera.SolicitudEsperaRepository;
 import com.biblioteca.backend.usuarios.UsuariosFalsoHttp;
@@ -70,8 +67,8 @@ class PrestamoUsuariosHttpIntegrationTests {
 
     @Autowired MockMvc mvc;
     @Autowired JwtService jwt;
-    @Autowired LibroRepository libros;
-    @Autowired EjemplarRepository ejemplares;
+    @Autowired CirculacionDePrueba datos;
+    @Autowired EjemplarCirculacionRepository copias;
     @Autowired PrestamoRepository prestamos;
     @Autowired SolicitudEsperaRepository solicitudes;
     @Autowired JdbcTemplate jdbc;
@@ -80,18 +77,22 @@ class PrestamoUsuariosHttpIntegrationTests {
 
     @AfterEach
     void limpiar() {
-        for (Long libro : librosCreados) {
-            jdbc.update("DELETE FROM solicitudes_espera WHERE libro_id = ?", libro);
-            jdbc.update("DELETE FROM prestamos WHERE ejemplar_id IN (SELECT id FROM ejemplares WHERE libro_id = ?)", libro);
-            jdbc.update("DELETE FROM ejemplares WHERE libro_id = ?", libro);
-            jdbc.update("DELETE FROM libros WHERE id = ?", libro);
-        }
+        librosCreados.forEach(datos::borrar);
     }
 
-    private Ejemplar ejemplar() {
-        Libro libro = libros.saveAndFlush(new Libro(null, "HTTP Usuarios", "Autor", null, "Pruebas", 2020));
-        librosCreados.add(libro.getId());
-        return ejemplares.saveAndFlush(new Ejemplar(libro, "HTTP-" + UUID.randomUUID()));
+    /** Copia de un libro de prueba en circulación. */
+    record Copia(long libroId, long id) {}
+
+    private Copia ejemplar() {
+        var libro = datos.libro("HTTP Usuarios");
+        librosCreados.add(libro.id());
+        return new Copia(libro.id(), datos.copia(libro.id(), "HTTP-" + UUID.randomUUID()));
+    }
+
+    /** Copia ya prestada (marcada en circulación), lista para crear su préstamo. */
+    private EjemplarCirculacion prestada(Copia copia) {
+        datos.marcarPrestada(copia.id());
+        return copias.findById(copia.id()).orElseThrow();
     }
 
     private Cookie sesion(long id) {
@@ -109,22 +110,22 @@ class PrestamoUsuariosHttpIntegrationTests {
     }
 
     private long prestamosDelLibro(long libro) {
-        return jdbc.queryForObject("SELECT COUNT(*) FROM prestamos p JOIN ejemplares e ON e.id = p.ejemplar_id "
-            + "WHERE e.libro_id = ?", Long.class, libro);
+        return jdbc.queryForObject("SELECT COUNT(*) FROM prestamos p JOIN ejemplares_circulacion e "
+            + "ON e.ejemplar_id = p.ejemplar_id WHERE e.libro_id = ?", Long.class, libro);
     }
 
     private String estadoEjemplar(long ejemplar) {
-        return jdbc.queryForObject("SELECT estado FROM ejemplares WHERE id = ?", String.class, ejemplar);
+        return datos.estado(ejemplar);
     }
 
     @Test
     void prestamoConsultaElEstadoAUsuariosConElTokenInterno() throws Exception {
-        Ejemplar ejemplar = ejemplar();
+        Copia ejemplar = ejemplar();
         USUARIOS.responder(p -> estudiante(501, true));
 
-        pedir(501, ejemplar.getLibro().getId()).andExpect(status().isCreated());
+        pedir(501, ejemplar.libroId()).andExpect(status().isCreated());
 
-        assertEquals(1, prestamosDelLibro(ejemplar.getLibro().getId()));
+        assertEquals(1, prestamosDelLibro(ejemplar.libroId()));
         var peticion = USUARIOS.recibidas().getFirst();
         assertEquals("/internal/usuarios/501/estado", peticion.ruta());
         assertEquals("token-interno-de-pruebas", peticion.token());
@@ -134,69 +135,66 @@ class PrestamoUsuariosHttpIntegrationTests {
     void peticionesAutenticadasNoBorranNiRotanLaCookieCsrfDeUsuarios() throws Exception {
         // Con JWT sin sesión, una petición autenticada no es un "login": la cookie XSRF-TOKEN que
         // creó Usuarios debe seguir valiendo para la siguiente escritura (antes se borraba).
-        Ejemplar ejemplar = ejemplar();
+        Copia ejemplar = ejemplar();
         USUARIOS.responder(p -> estudiante(511, true));
         var csrf = com.biblioteca.backend.usuarios.CsrfComoUsuarios.generar();
-        mvc.perform(get("/api/libros").cookie(sesion(511), csrf.cookie()))
+        mvc.perform(get("/api/espera/mias").cookie(sesion(511), csrf.cookie()))
             .andExpect(status().isOk())
             .andExpect(cookie().doesNotExist("XSRF-TOKEN"));
         mvc.perform(get("/api/prestamos/mios").cookie(sesion(511), csrf.cookie()))
             .andExpect(status().isOk())
             .andExpect(cookie().doesNotExist("XSRF-TOKEN"));
         mvc.perform(post("/api/prestamos").cookie(sesion(511), csrf.cookie()).header("X-CSRF-TOKEN", csrf.cabecera())
-                .contentType(MediaType.APPLICATION_JSON).content("{\"libroId\":" + ejemplar.getLibro().getId() + "}"))
+                .contentType(MediaType.APPLICATION_JSON).content("{\"libroId\":" + ejemplar.libroId() + "}"))
             .andExpect(status().isCreated())
             .andExpect(cookie().doesNotExist("XSRF-TOKEN"));
     }
 
     @Test
     void usuarioQueNoExisteEnUsuariosRecibe403SinPrestamo() throws Exception {
-        Ejemplar ejemplar = ejemplar();
+        Copia ejemplar = ejemplar();
         USUARIOS.responder(p -> Respuesta.estado(404));
 
-        pedir(502, ejemplar.getLibro().getId())
+        pedir(502, ejemplar.libroId())
             .andExpect(status().isForbidden())
             .andExpect(content().contentTypeCompatibleWith("application/problem+json"))
             .andExpect(jsonPath("$.codigo").value("USUARIO_NO_VALIDO"));
 
-        assertEquals(0, prestamosDelLibro(ejemplar.getLibro().getId()));
-        assertEquals("DISPONIBLE", estadoEjemplar(ejemplar.getId()));
+        assertEquals(0, prestamosDelLibro(ejemplar.libroId()));
+        assertEquals("DISPONIBLE", estadoEjemplar(ejemplar.id()));
     }
 
     @Test
     void estudianteInactivoNoPuedeApuntarseALaEspera() throws Exception {
-        Ejemplar ejemplar = ejemplar();
-        ejemplar.prestar();
-        ejemplares.saveAndFlush(ejemplar);
+        Copia ejemplar = ejemplar();
+        prestada(ejemplar);
         USUARIOS.responder(p -> estudiante(503, false));
 
         mvc.perform(post("/api/espera").cookie(sesion(503)).with(csrf())
-                .contentType(MediaType.APPLICATION_JSON).content("{\"libroId\":" + ejemplar.getLibro().getId() + "}"))
+                .contentType(MediaType.APPLICATION_JSON).content("{\"libroId\":" + ejemplar.libroId() + "}"))
             .andExpect(status().isConflict())
             .andExpect(jsonPath("$.codigo").value("ESTUDIANTE_INACTIVO"));
     }
 
     @Test
     void usuariosLentoDevuelve503YNoSeGuardaNada() throws Exception {
-        Ejemplar ejemplar = ejemplar();
+        Copia ejemplar = ejemplar();
         USUARIOS.responder(p -> Respuesta.lenta(2_000));
 
-        pedir(504, ejemplar.getLibro().getId())
+        pedir(504, ejemplar.libroId())
             .andExpect(status().isServiceUnavailable())
             .andExpect(content().contentTypeCompatibleWith("application/problem+json"))
             .andExpect(jsonPath("$.codigo").value("SERVICIO_NO_DISPONIBLE"))
             .andExpect(jsonPath("$.servicio").value("usuarios"));
 
-        assertEquals(0, prestamosDelLibro(ejemplar.getLibro().getId()));
-        assertEquals("DISPONIBLE", estadoEjemplar(ejemplar.getId()));
+        assertEquals(0, prestamosDelLibro(ejemplar.libroId()));
+        assertEquals("DISPONIBLE", estadoEjemplar(ejemplar.id()));
     }
 
     @Test
     void usuariosConErrorEnRenovacionDevuelve503() throws Exception {
-        Ejemplar ejemplar = ejemplar();
-        ejemplar.prestar();
-        ejemplares.saveAndFlush(ejemplar);
-        Prestamo prestamo = prestamos.saveAndFlush(new Prestamo(ejemplar, 505L));
+        Copia ejemplar = ejemplar();
+        Prestamo prestamo = prestamos.saveAndFlush(new Prestamo(prestada(ejemplar), 505L));
         USUARIOS.responder(p -> Respuesta.estado(500));
 
         mvc.perform(post("/api/prestamos/" + prestamo.getId() + "/renovacion").cookie(sesion(505)).with(csrf()))
@@ -208,11 +206,9 @@ class PrestamoUsuariosHttpIntegrationTests {
 
     @Test
     void devolucionConColaYUsuariosCaidoSeRevierteEntera() throws Exception {
-        Ejemplar ejemplar = ejemplar();
-        ejemplar.prestar();
-        ejemplares.saveAndFlush(ejemplar);
-        Prestamo prestamo = prestamos.saveAndFlush(new Prestamo(ejemplar, 506L));
-        SolicitudEspera solicitud = solicitudes.saveAndFlush(new SolicitudEspera(ejemplar.getLibro(), 507L));
+        Copia ejemplar = ejemplar();
+        Prestamo prestamo = prestamos.saveAndFlush(new Prestamo(prestada(ejemplar), 506L));
+        SolicitudEspera solicitud = solicitudes.saveAndFlush(new SolicitudEspera(ejemplar.libroId(), 507L));
         USUARIOS.responder(p -> Respuesta.lenta(2_000));
 
         mvc.perform(post("/api/prestamos/" + prestamo.getId() + "/devolucion").cookie(sesion(506)).with(csrf()))
@@ -221,21 +217,19 @@ class PrestamoUsuariosHttpIntegrationTests {
 
         // Nada cambia: el préstamo sigue activo, el ejemplar prestado y la solicitud pendiente.
         assertEquals(EstadoPrestamo.ACTIVO, prestamos.findById(prestamo.getId()).orElseThrow().getEstado());
-        assertEquals("PRESTADO", estadoEjemplar(ejemplar.getId()));
+        assertEquals("PRESTADO", estadoEjemplar(ejemplar.id()));
         assertEquals("PENDIENTE", jdbc.queryForObject("SELECT estado FROM solicitudes_espera WHERE id = ?",
             String.class, solicitud.getId()));
-        assertEquals(1, prestamosDelLibro(ejemplar.getLibro().getId()));
+        assertEquals(1, prestamosDelLibro(ejemplar.libroId()));
         assertEquals("/internal/usuarios/estado", USUARIOS.recibidas().getFirst().ruta());
     }
 
     @Test
     void devolucionConColaAsignaAlEstudianteQueUsuariosDaComoElegible() throws Exception {
-        Ejemplar ejemplar = ejemplar();
-        ejemplar.prestar();
-        ejemplares.saveAndFlush(ejemplar);
-        Prestamo prestamo = prestamos.saveAndFlush(new Prestamo(ejemplar, 508L));
-        SolicitudEspera inactivo = solicitudes.saveAndFlush(new SolicitudEspera(ejemplar.getLibro(), 509L));
-        SolicitudEspera elegible = solicitudes.saveAndFlush(new SolicitudEspera(ejemplar.getLibro(), 510L));
+        Copia ejemplar = ejemplar();
+        Prestamo prestamo = prestamos.saveAndFlush(new Prestamo(prestada(ejemplar), 508L));
+        SolicitudEspera inactivo = solicitudes.saveAndFlush(new SolicitudEspera(ejemplar.libroId(), 509L));
+        SolicitudEspera elegible = solicitudes.saveAndFlush(new SolicitudEspera(ejemplar.libroId(), 510L));
         USUARIOS.responder(p -> Respuesta.json(
             "[{\"id\":509,\"activo\":false,\"rol\":\"STUDENT\"},{\"id\":510,\"activo\":true,\"rol\":\"STUDENT\"}]"));
 

@@ -10,11 +10,12 @@ public record SolicitudEsperaResponse(
         EstadoSolicitudEspera estado
 ) {
 
-    public static SolicitudEsperaResponse from(SolicitudEspera solicitud) {
+    /** {@code titulo} viene de Catálogo; es null si Catálogo no ha respondido. */
+    public static SolicitudEsperaResponse from(SolicitudEspera solicitud, String titulo) {
         return new SolicitudEsperaResponse(
                 solicitud.getId(),
-                solicitud.getLibro().getId(),
-                solicitud.getLibro().getTitulo(),
+                solicitud.getLibroId(),
+                titulo,
                 solicitud.getFechaSolicitud(),
                 solicitud.getEstado()
         );
