@@ -7,7 +7,7 @@ import org.springframework.web.service.annotation.HttpExchange;
 import org.springframework.web.service.annotation.PutExchange;
 
 /**
- * API interna de circulación del servicio de Préstamos (hoy el monolito), con X-Internal-Token
+ * API interna de circulación del servicio de Préstamos, con X-Internal-Token
  * (ver CirculacionClientConfig). Las dos llamadas son idempotentes.
  */
 @HttpExchange("/internal")

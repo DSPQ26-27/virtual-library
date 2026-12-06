@@ -12,7 +12,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * Contrato Catálogo → Préstamos (lado consumidor): el cliente real (RestClient + @HttpExchange) contra un
- * servidor HTTP de verdad. Las peticiones y respuestas JSON son las mismas que comprueba el monolito en
+ * servidor HTTP de verdad. Las peticiones y respuestas JSON son las mismas que comprueba prestamos-service en
  * CirculacionInternaIntegrationTests (lado proveedor).
  */
 class CirculacionClientHttpTests {

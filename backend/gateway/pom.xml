@@ -11,7 +11,7 @@
 	<packaging>jar</packaging>
 	<name>gateway</name>
 	<description>API Gateway (Spring Cloud Gateway Server Web MVC): punto de entrada único en el puerto 8080
-		que enruta /api/auth y /api/usuarios al servicio de Usuarios y el resto de /api al monolito.</description>
+		que enruta cada prefijo de /api a su servicio (Usuarios, Catálogo, Préstamos e Importación).</description>
 
 	<properties>
 		<spring-boot.run.skip>false</spring-boot.run.skip>

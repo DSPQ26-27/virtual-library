@@ -1,7 +1,7 @@
 # Arquitectura de microservicios — Sprint 3
 
 > Tareas: #97 *Definir límites de microservicios y contratos API* y #98 *Diseñar asignación atómica de ejemplares y FIFO entre Catálogo y Préstamos* (épica #96).
-> Estado: **propuesta para revisión del equipo** (6 dic 2026, ampliada con contenedores y datos comunes).
+> Estado: **implementado** (#99-#106, 6 dic 2026). El monolito ya no existe: Gateway, Usuarios, Catálogo, Préstamos e Importación, cada uno con su esquema, su rol y su Flyway (ver §11.5). Las secciones 2 y 10 describen el punto de partida y cómo se hizo la separación.
 
 ## 1. Resumen de la decisión
 
@@ -19,7 +19,7 @@
 
 Se descartan dos alternativas (sección 5): fusionar Catálogo y Préstamos en un solo servicio desde el principio, y una saga de reserva con compensación entre los dos servicios.
 
-## 2. Estado actual (monolito)
+## 2. Estado de partida (monolito, antes de #99)
 
 Paquetes de `backend/src/main/java/com/biblioteca/backend/`:
 
@@ -338,8 +338,9 @@ Cambios de código inevitables al mover:
 
 - Cada servicio tiene su esquema dentro de la base `biblioteca` y **empieza su historial en V1** (`flyway_schema_history` dentro de su esquema). Las migraciones actuales se consolidan en pocos scripts por servicio y se quitan las FK que cruzan servicios.
 - Hecho para Usuarios (#101): `usuarios-service` tiene `V1__crear_usuarios.sql` (consolida V1 y V2 del monolito) en el esquema `usuarios` y los usuarios de ejemplo en `db/seed/R__usuarios_desarrollo.sql`, que solo se cargan con el perfil `dev`. El monolito añade `V14__desacoplar_usuarios` (migración Java, válida en H2 y PostgreSQL) que quita las FK de `prestamos` y `solicitudes_espera` hacia `usuarios`, pero **no borra la tabla** hasta haber copiado los datos.
-- Mientras Catálogo y Préstamos no se extraigan, el monolito usa en Docker el esquema de transición `monolito` con el rol `monolito_user`.
-- Las migraciones solo de PostgreSQL (V6 con `pg_trgm`, V10 índice parcial) siguen en `db/vendor/postgresql`, como ahora, para que los tests con H2 funcionen.
+- Hecho para Catálogo (#102), Importación (#104) y Préstamos (#103, #106). `prestamos-service` tiene un historial nuevo y consolidado: `V1__crear_prestamos.sql` con solo sus tablas (`ejemplares_circulacion`, `prestamos`, `solicitudes_espera`, `coordinacion_prestamos`, `outbox_ejemplares`) y V2 con el índice parcial `uq_prestamos_ejemplar_activo`. No se conservó V1-V16 del monolito porque el esquema es otro (`prestamos`, sin historial previo) y aquel historial arrastraba tablas de Usuarios y Catálogo; los datos antiguos se copian con scripts.
+- El esquema de transición `monolito` (rol `monolito_user`) ya no se crea en instalaciones nuevas. En un volumen antiguo se vacía con los scripts de migración y se borra con `scripts/limpiar-esquema-monolito.ps1`, que se niega si queda alguna fila sin migrar.
+- Las migraciones solo de PostgreSQL (trigramas en Catálogo, índice parcial en Préstamos) siguen en `db/vendor/postgresql` para que los tests con H2 funcionen.
 - Paso de los datos que ya existen: scripts de un solo uso que copian cada tabla de la base del monolito al esquema de su servicio conservando los ids. Para Usuarios ya existen `scripts/migrar-usuarios.ps1` (entre contenedores: `\copy` a CSV, `docker cp` e `INSERT ... ON CONFLICT DO NOTHING`, y recoloca la secuencia) y `scripts/migrar-usuarios.sql` (cuando las dos tablas están en la misma base). Después rellena `ejemplares_circulacion` desde `ejemplares` con la sincronización del punto 4.5.
 
 ## 11. Contenedores y cómo se conectan
@@ -384,7 +385,7 @@ ENTRYPOINT ["java", "-XX:MaxRAMPercentage=75", "-jar", "/app/app.jar"]
 
 ### 11.3 `compose.yml` (esquema)
 
-> **Implementado hasta ahora (#100, #101):** `compose.microservicios.yml` con `postgres` (base `biblioteca` y script de esquemas y roles), `usuarios` (8081), `monolito` (8082, catálogo + préstamos) y `gateway` (8080, único puerto publicado junto con 5432 en `127.0.0.1`). Va en un fichero aparte para no romper `compose.yml`, que siguen usando el monolito en local, las pruebas de rendimiento y los scripts de importación. Las imágenes se construyen con un único `backend/Dockerfile` parametrizado (`--build-arg MODULO=...`). El esquema de abajo es el destino final, con los cuatro servicios.
+> **Implementado (#100-#106):** `compose.microservicios.yml` con `postgres` (base `biblioteca`), `esquemas` (script de esquemas y roles en cada arranque), `usuarios` (8081), `catalogo` (8082), `prestamos` (8083), `importacion` (8084) y `gateway` (8080, único puerto publicado junto con 5432 en `127.0.0.1`). `compose.yml` solo levanta la base clásica `biblioteca_db`, origen posible de los scripts de migración. Las imágenes se construyen con un único `backend/Dockerfile` parametrizado (`--build-arg MODULO=...`). El esquema de abajo es el destino final, con los cuatro servicios.
 
 ```yaml
 services:
@@ -491,13 +492,13 @@ Orden de arranque: `postgres` (sano) → `usuarios`, `catalogo`, `prestamos` en 
 
 Las variables (`JWT_SECRET`, `INTERNAL_TOKEN`, contraseñas) van en un `.env` que **no se sube** (ya está en `.gitignore`). Se sube un `.env.example` con todos los nombres.
 
-`docker/postgres/init/01-esquemas-y-roles.sh` crea en la base `biblioteca` los esquemas `usuarios`, `catalogo`, `prestamos`, `importacion` (y `monolito` durante la transición) y un rol dueño de cada uno, sin acceso a los demás. Un rol sin contraseña en el `.env` se crea con `NOLOGIN`. Postgres solo lo ejecuta la primera vez que se crea el volumen.
+`docker/postgres/init/01-esquemas-y-roles.sh` crea en la base `biblioteca` los esquemas `usuarios`, `catalogo`, `prestamos` e `importacion` y un rol dueño de cada uno, sin acceso a los demás. Todas las contraseñas son obligatorias. Postgres lo ejecuta al crear el volumen y el servicio `esquemas` en cada arranque (es idempotente).
 
 ### 11.4 Cómo se conectan
 
 **Frontend → Gateway.** El navegador solo habla con `http://localhost:5173` (Nginx), que reenvía `/api/**` al Gateway. En desarrollo con `npm run dev`, el proxy de Vite sigue apuntando a `http://localhost:8080`, que ahora es el Gateway. El frontend no cambia de URL.
 
-**Gateway → servicios.** Implementado ahora en `gateway/.../RutasGateway.java` (Spring Cloud Gateway Server Web MVC, rutas en Java): `/internal/**` → 404, `GET /api/health` propio, `/api/auth/**` y `/api/usuarios/**` → Usuarios y el resto de `/api/**`, `/v3/api-docs` y Swagger → monolito (`SERVICIOS_MONOLITO_URL`). Cuando se extraigan Catálogo y Préstamos, el destino final será:
+**Gateway → servicios.** Implementado ahora en `gateway/.../RutasGateway.java` (Spring Cloud Gateway Server Web MVC, rutas en Java): `/internal/**` → 404, `GET /api/health` propio, `/api/auth/**` y `/api/usuarios/**` → Usuarios, `/api/libros/**` y `/api/materias/**` → Catálogo, `/api/prestamos/**`, `/api/espera/**`, `/v3/api-docs` y Swagger → Préstamos (`SERVICIOS_PRESTAMOS_URL`), `/api/importaciones/**` → Importación y cualquier otra ruta de `/api/**` → 404 del gateway (no hay destino por defecto). Equivale a:
 
 ```yaml
 spring.cloud.gateway.server.webmvc.routes:
@@ -531,22 +532,22 @@ Un `@Configuration` crea estos clientes con `RestClient` usando `SERVICIOS_USUAR
 
 **Ejecutar un servicio desde el IDE.** Un `compose.dev.yml` publica `127.0.0.1:8081-8084`. Así se puede levantar todo con Docker menos el servicio en el que se trabaja, que se arranca desde el IDE con el perfil `local` (URLs `http://localhost:808x`).
 
-### 11.5 Cómo arrancar el estado actual (#100-#104)
+### 11.5 Cómo arrancar el estado actual (#100-#106)
 
-Estado implementado: Gateway, Usuarios, **Catálogo (#102)**, **Importación (#104)** y el monolito, que ya
-solo contiene Préstamos, lista de espera y la circulación de copias (`ejemplares_circulacion` + outbox).
-Préstamos (#103) sigue dentro del monolito, en el esquema `monolito`, que hace el papel del esquema `prestamos`.
+Estado implementado: Gateway, Usuarios, Catálogo (#102), **Préstamos (#103)** e Importación (#104). El monolito ya
+no existe: préstamos, lista de espera y circulación de copias (`ejemplares_circulacion` + outbox) están en
+`prestamos-service`, con su esquema `prestamos` y su Flyway consolidado (#106).
 
 | Pieza | Puerto | Esquema / rol | Rutas públicas (Gateway) |
 |---|---|---|---|
-| gateway | 8080 (único publicado) | — | `/internal/**` → 404 |
+| gateway | 8080 (único publicado) | — | `/internal/**` y `/api/**` sin destino → 404 |
 | usuarios-service | 8081 | `usuarios` / `usuarios_user` | `/api/auth/**`, `/api/usuarios/**` |
 | catalogo-service | 8082 | `catalogo` / `catalogo_user` | `/api/libros/**` (categorías y ejemplares incluidos), `/api/materias/**` |
-| monolito (préstamos) | 8083 | `monolito` / `monolito_user` | resto de `/api/**`, Swagger |
+| prestamos-service | 8083 | `prestamos` / `prestamos_user` | `/api/prestamos/**`, `/api/espera/**`, Swagger |
 | importacion-service | 8084 | `importacion` / `importacion_user` | `/api/importaciones/**` (bibliotecario o administrador) |
 
 Llamadas internas (`X-Internal-Token`, conexión 1 s, lectura 2 s, 503 `SERVICIO_NO_DISPONIBLE` si fallan):
-Catálogo → monolito `PUT /internal/ejemplares/{id}` y `PUT /internal/libros/{id}/retirada`; monolito →
+Catálogo → Préstamos `PUT /internal/ejemplares/{id}` y `PUT /internal/libros/{id}/retirada`; Préstamos →
 Catálogo `POST /internal/libros/resumen` (títulos; si Catálogo cae se devuelven con `datosIncompletos`) y
 `PUT /internal/ejemplares/estado` (outbox); Importación → Catálogo `POST /internal/importacion/lotes`
 (lectura de hasta 30 s por lote, `IMPORTACION_TIMEOUT_LOTE`), `GET /internal/importacion/recuento` y
@@ -559,19 +560,25 @@ docker compose -f compose.microservicios.yml up --build
 ```
 
 Necesita en `.env` `JWT_SECRET`, `INTERNAL_TOKEN`, `POSTGRES_ADMIN_PASSWORD`, `USUARIOS_DB_PASSWORD`,
-`MONOLITO_DB_PASSWORD`, `CATALOGO_DB_PASSWORD` e `IMPORTACION_DB_PASSWORD` (ver `.env.example`). El
+`CATALOGO_DB_PASSWORD`, `PRESTAMOS_DB_PASSWORD` e `IMPORTACION_DB_PASSWORD` (ver `.env.example`). El
 servicio de un solo uso `esquemas` vuelve a aplicar el script de esquemas y roles en cada arranque, así que
-un volumen creado antes (roles `NOLOGIN`) se corrige sin borrar datos. Usuarios y Catálogo arrancan con el
-perfil `dev` (datos de ejemplo); se cambia con `USUARIOS_PERFIL` y `CATALOGO_PERFIL`.
+un volumen creado antes se corrige sin borrar datos. Usuarios, Catálogo y Préstamos arrancan con el perfil
+`dev` (datos de ejemplo); se cambia con `USUARIOS_PERFIL`, `CATALOGO_PERFIL` y `PRESTAMOS_PERFIL`.
 
 Catálogo de 100 000 libros: `IMPORTACION_AUTO=true` lo importa al arrancar si Catálogo tiene menos de
 `IMPORTACION_LIBROS_ESPERADOS`, o un bibliotecario lanza `POST /api/importaciones` (202 + `Location`) y
 consulta `GET /api/importaciones/{id}`. Lee `catalogo/catalogo_100k.zip` (montado en `/datos`), valida el CSV
 como el antiguo script SQL y envía lotes de `IMPORTACION_TAMANO_LOTE` libros; es idempotente.
 
-Datos de una instalación anterior: `scripts/migrar-usuarios.ps1` y después `scripts/migrar-catalogo.ps1`
-(copia libros, ejemplares y materias al esquema `catalogo` conservando los ids y completa
-`ejemplares_circulacion`; por defecto desde las tablas que la V16 del monolito dejó sin uso).
+Datos de una instalación anterior, en este orden (todos idempotentes y conservando los ids):
+
+1. `scripts/migrar-usuarios.ps1`, solo si los datos vienen de la base clásica `biblioteca_db`.
+2. `scripts/migrar-prestamos.ps1`: circulación, préstamos, solicitudes de espera y avisos pendientes del
+   outbox al esquema `prestamos`, y reajusta las secuencias. Origen por defecto: el esquema `monolito` de un
+   volumen anterior a #103; con `-Origen`/`-OrigenBase`/`-OrigenEsquema`, la base clásica.
+3. `scripts/migrar-catalogo.ps1`: libros, ejemplares y materias al esquema `catalogo`.
+4. `scripts/limpiar-esquema-monolito.ps1` comprueba que no queda nada sin copiar; con `-Confirmar` borra el
+   esquema `monolito` y el rol `monolito_user` (irreversible).
 
 Sin Docker para los servicios (PostgreSQL con la base `biblioteca` ya inicializada por el script), desde
 `backend`, cada uno en su terminal y con las mismas variables `JWT_SECRET` e `INTERNAL_TOKEN`:
@@ -579,7 +586,7 @@ Sin Docker para los servicios (PostgreSQL con la base `biblioteca` ya inicializa
 ```powershell
 .\mvnw.cmd -pl usuarios-service -am spring-boot:run     # 8081 (USUARIOS_DB_PASSWORD; perfil dev opcional)
 .\mvnw.cmd -pl catalogo-service -am spring-boot:run     # 8082 (CATALOGO_DB_PASSWORD; perfil dev opcional)
-.\mvnw.cmd -pl monolito -am spring-boot:run             # 8083 (SPRING_DATASOURCE_URL=...?currentSchema=monolito,public, usuario monolito_user)
+.\mvnw.cmd -pl prestamos-service -am spring-boot:run    # 8083 (PRESTAMOS_DB_PASSWORD; perfil dev opcional)
 .\mvnw.cmd -pl importacion-service -am spring-boot:run  # 8084 (IMPORTACION_DB_PASSWORD)
 .\mvnw.cmd -pl gateway spring-boot:run                  # 8080
 ```

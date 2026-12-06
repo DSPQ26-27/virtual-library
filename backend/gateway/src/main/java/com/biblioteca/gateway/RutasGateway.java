@@ -29,12 +29,13 @@ import static org.springframework.web.servlet.function.RequestPredicates.path;
  *   <li>{@code /api/libros/**} (incluye categorías y ejemplares) y {@code /api/materias/**}: servicio de
  *       Catálogo.</li>
  *   <li>{@code /api/importaciones/**}: servicio de Importación.</li>
- *   <li>Resto de {@code /api/**} (préstamos, lista de espera), {@code /v3/api-docs/**} y Swagger UI:
- *       monolito.</li>
+ *   <li>{@code /api/prestamos/**}, {@code /api/espera/**}, {@code /v3/api-docs/**} y Swagger UI:
+ *       servicio de Préstamos.</li>
+ *   <li>Cualquier otra ruta de {@code /api/**}: 404 del propio gateway (ya no hay un destino por defecto).</li>
  * </ol>
  * El proxy reenvía cabeceras y cookies sin tocarlas ({@code Cookie}, {@code Set-Cookie},
  * {@code X-CSRF-TOKEN}), así que la cookie XSRF-TOKEN que crea Usuarios sirve también para las
- * peticiones que van a Catálogo, Importación y al monolito: ambos validan el token CSRF de forma stateless.
+ * peticiones que van a Catálogo, Préstamos e Importación: todos validan el token CSRF de forma stateless.
  */
 @Configuration(proxyBeanMethods = false)
 class RutasGateway {
@@ -46,7 +47,7 @@ class RutasGateway {
             @Value("${servicios.usuarios.url:http://localhost:8081}") URI usuarios,
             @Value("${servicios.catalogo.url:http://localhost:8082}") URI catalogo,
             @Value("${servicios.importacion.url:http://localhost:8084}") URI importacion,
-            @Value("${servicios.monolito.url:http://localhost:8083}") URI monolito) {
+            @Value("${servicios.prestamos.url:http://localhost:8083}") URI prestamos) {
         return route("api-interna-bloqueada")
                 .route(INTERNA, RutasGateway::noEncontrada)
                 .build()
@@ -68,10 +69,15 @@ class RutasGateway {
                 .route(path("/api/importaciones").or(path("/api/importaciones/**")), http())
                 .before(uri(importacion))
                 .build())
-            .and(route("monolito")
-                .route(path("/api/**").or(path("/v3/api-docs/**")).or(path("/v3/api-docs"))
+            .and(route("prestamos")
+                .route(path("/api/prestamos").or(path("/api/prestamos/**"))
+                    .or(path("/api/espera")).or(path("/api/espera/**"))
+                    .or(path("/v3/api-docs/**")).or(path("/v3/api-docs"))
                     .or(path("/swagger-ui/**")).or(path("/swagger-ui.html")), http())
-                .before(uri(monolito))
+                .before(uri(prestamos))
+                .build())
+            .and(route("api-desconocida")
+                .route(path("/api/**"), RutasGateway::noEncontrada)
                 .build());
     }
 

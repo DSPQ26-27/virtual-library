@@ -105,7 +105,7 @@ test('devolución asigna FIFO y permite cancelar otra espera', async ({ browser 
     for (const page of [a, b, c]) { const correo = email(); await registrar(page, correo); await login(page, correo); }
     await prestar(a, 'E2E FIFO');
     for (const page of [b, c]) {
-      // La disponibilidad del catálogo es una réplica que el outbox del monolito actualiza en ~2 s
+      // La disponibilidad del catálogo es una réplica que el outbox de Préstamos actualiza en ~2 s
       // (consistencia eventual, #102): se repite la búsqueda hasta ver el préstamo reflejado.
       let card;
       await expect(async () => {

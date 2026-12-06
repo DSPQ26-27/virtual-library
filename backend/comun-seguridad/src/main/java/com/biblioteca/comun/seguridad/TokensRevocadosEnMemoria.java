@@ -6,7 +6,7 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * Revocación en memoria de la instancia: suficiente para el monolito. Con varias instancias
+ * Revocación en memoria de la instancia: suficiente con una sola instancia por servicio. Con varias instancias
  * hará falta un almacén compartido (otra implementación de {@link TokensRevocados}).
  */
 public class TokensRevocadosEnMemoria implements TokensRevocados {

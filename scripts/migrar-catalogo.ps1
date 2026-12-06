@@ -1,11 +1,11 @@
 ﻿<#
 .SYNOPSIS
     Copia el catálogo antiguo (libros, ejemplares, materias y libro_materias) al esquema "catalogo"
-    de catalogo-service y completa la circulación (ejemplares_circulacion) del monolito.
+    de catalogo-service y completa la circulación (ejemplares_circulacion) de prestamos-service.
 
 .DESCRIPTION
-    Origen por defecto: las tablas que la V16 del monolito dejó sin uso en el esquema "monolito" de la
-    base única "biblioteca" (compose.microservicios.yml). También sirve para la base clásica
+    Origen por defecto: las tablas que la V16 del antiguo monolito dejó sin uso en el esquema "monolito"
+    de la base única "biblioteca" (volúmenes creados antes de #103). También sirve para la base clásica
     (compose.yml): -Origen biblioteca-postgres -OrigenBase biblioteca_db -OrigenUsuario biblioteca_user
     -OrigenEsquema public.
 
@@ -23,8 +23,9 @@
        - alinea la réplica de estado de Catálogo con la circulación (fuente de verdad) y recoloca las
          secuencias.
 
-    Es idempotente: se puede repetir sin duplicar filas. Requisitos: catalogo-service y el monolito ya
-    han arrancado una vez contra el destino (Flyway crea catalogo.* y la V15/V16 ejemplares_circulacion).
+    Es idempotente: se puede repetir sin duplicar filas. Requisitos: catalogo-service y prestamos-service
+    ya han arrancado una vez contra el destino (Flyway crea catalogo.* y prestamos.*). Con datos antiguos,
+    ejecutar antes migrar-prestamos.ps1, para que el estado de cada copia salga de sus préstamos.
     Los roles de servicio necesitan contraseña: el servicio "esquemas" de compose.microservicios.yml los
     activa en cada arranque con las variables *_DB_PASSWORD del .env.
 
@@ -41,7 +42,7 @@ param(
     [string]$DestinoBase = "biblioteca",
     [string]$DestinoUsuario = "biblioteca_admin",
     [string]$EsquemaCatalogo = "catalogo",
-    [string]$EsquemaCirculacion = "monolito"
+    [string]$EsquemaCirculacion = "prestamos"
 )
 
 $ErrorActionPreference = "Stop"
@@ -84,11 +85,11 @@ try {
     $importar = @"
 \set ON_ERROR_STOP 1
 SELECT CASE WHEN to_regclass('$c.libros') IS NULL OR to_regclass('$m.ejemplares_circulacion') IS NULL
-            THEN 'FALTAN TABLAS: arranca catalogo-service y el monolito una vez antes de migrar' END AS aviso
+            THEN 'FALTAN TABLAS: arranca catalogo-service y prestamos-service una vez antes de migrar' END AS aviso
 \gset
 \if :{?aviso}
 \echo :aviso
-\quit 3
+DO `$`$ BEGIN RAISE EXCEPTION 'Faltan las tablas de destino'; END `$`$;
 \endif
 BEGIN;
 CREATE TEMP TABLE origen_libros (

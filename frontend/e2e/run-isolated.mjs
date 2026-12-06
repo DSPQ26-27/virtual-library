@@ -11,7 +11,7 @@ const backend = path.resolve(frontend, '../backend');
 const initPostgres = path.resolve(frontend, '../docker/postgres/init');
 // Base única "biblioteca" con un esquema y un rol por servicio, como compose.microservicios.yml.
 const DB = 'biblioteca';
-const ROLES = { usuarios: ['usuarios_user', 'e2e_usuarios'], monolito: ['monolito_user', 'e2e_monolito'],
+const ROLES = { usuarios: ['usuarios_user', 'e2e_usuarios'], prestamos: ['prestamos_user', 'e2e_prestamos'],
   catalogo: ['catalogo_user', 'e2e_catalogo'], importacion: ['importacion_user', 'e2e_importacion'] };
 const name = `biblioteca-e2e-${randomUUID().slice(0, 12)}`;
 const children = [];
@@ -70,7 +70,7 @@ try {
   docker(['info', '--format', '{{.ServerVersion}}']);
   containerId = docker(['run', '-d', '--rm', '--name', name, '--label', `biblioteca.e2e=${name}`,
     '-e', `POSTGRES_DB=${DB}`, '-e', 'POSTGRES_USER=e2e_admin', '-e', 'POSTGRES_PASSWORD=e2e_password',
-    '-e', `USUARIOS_DB_PASSWORD=${ROLES.usuarios[1]}`, '-e', `MONOLITO_DB_PASSWORD=${ROLES.monolito[1]}`,
+    '-e', `USUARIOS_DB_PASSWORD=${ROLES.usuarios[1]}`, '-e', `PRESTAMOS_DB_PASSWORD=${ROLES.prestamos[1]}`,
     '-e', `CATALOGO_DB_PASSWORD=${ROLES.catalogo[1]}`, '-e', `IMPORTACION_DB_PASSWORD=${ROLES.importacion[1]}`,
     '-v', `${initPostgres}:/docker-entrypoint-initdb.d:ro`, '-p', '127.0.0.1::5432', 'postgres:17.11']);
   const mapping = docker(['port', containerId, '5432/tcp']);
@@ -81,13 +81,13 @@ try {
   let dbReady = false;
   for (let i = 0; i < 120 && !dbReady; i++) {
     try {
-      docker(['exec', '-e', `PGPASSWORD=${ROLES.monolito[1]}`, containerId, 'psql', '-X', '-h', '127.0.0.1',
-        '-U', ROLES.monolito[0], '-d', DB, '-tAc', 'SELECT 1']);
+      docker(['exec', '-e', `PGPASSWORD=${ROLES.prestamos[1]}`, containerId, 'psql', '-X', '-h', '127.0.0.1',
+        '-U', ROLES.prestamos[0], '-d', DB, '-tAc', 'SELECT 1']);
       dbReady = true;
     } catch { await delay(500); }
   }
   if (!dbReady) throw new Error('PostgreSQL E2E no está listo');
-  const usuariosPort = await port(); const monolitoPort = await port();
+  const usuariosPort = await port(); const prestamosPort = await port();
   const catalogoPort = await port(); const importacionPort = await port();
   const backendPort = await port(); const frontendPort = await port();
   const jdbc = `jdbc:postgresql://127.0.0.1:${dbPort}/${DB}`;
@@ -106,18 +106,19 @@ try {
     ...common, SERVER_PORT: String(usuariosPort), SPRING_DATASOURCE_URL: jdbc,
     SPRING_DATASOURCE_USERNAME: ROLES.usuarios[0], SPRING_DATASOURCE_PASSWORD: ROLES.usuarios[1] } });
   await ready(`http://127.0.0.1:${usuariosPort}/actuator/health`, usuarios, /Started UsuariosApplication/);
-  const monolito = start(mvn, [repo, '-pl', 'monolito', '-am', 'spring-boot:run', '-q'], { cwd: backend, env: {
-    ...common, SERVER_PORT: String(monolitoPort), SPRING_DATASOURCE_URL: `${jdbc}?currentSchema=monolito,public`,
-    SPRING_DATASOURCE_USERNAME: ROLES.monolito[0], SPRING_DATASOURCE_PASSWORD: ROLES.monolito[1],
-    DB_PASSWORD: ROLES.monolito[1], SPRING_JPA_SHOW_SQL: 'false',
+  // Perfil dev de Préstamos: circulación de las copias 1-4 del perfil dev de Catálogo.
+  const prestamos = start(mvn, [repo, '-pl', 'prestamos-service', '-am', 'spring-boot:run', '-q'], { cwd: backend, env: {
+    ...common, SERVER_PORT: String(prestamosPort), SPRING_PROFILES_ACTIVE: 'dev',
+    SPRING_DATASOURCE_URL: `${jdbc}?currentSchema=prestamos`,
+    SPRING_DATASOURCE_USERNAME: ROLES.prestamos[0], PRESTAMOS_DB_PASSWORD: ROLES.prestamos[1], SPRING_JPA_SHOW_SQL: 'false',
     SERVICIOS_USUARIOS_URL: `http://127.0.0.1:${usuariosPort}`, SERVICIOS_CATALOGO_URL: `http://127.0.0.1:${catalogoPort}` } });
-  await ready(`http://127.0.0.1:${monolitoPort}/api/health`, monolito, /Started BackendApplication/);
-  // Perfil dev de Catálogo: los mismos libros 1-4 y copias 1-4 que la V4/V15 del monolito.
+  await ready(`http://127.0.0.1:${prestamosPort}/actuator/health`, prestamos, /Started PrestamosApplication/);
+  // Perfil dev de Catálogo: los libros 1-4 y las copias 1-4 que corresponden a la circulación de Préstamos.
   const catalogo = start(mvn, [repo, '-pl', 'catalogo-service', '-am', 'spring-boot:run', '-q'], { cwd: backend, env: {
     ...common, SERVER_PORT: String(catalogoPort), SPRING_PROFILES_ACTIVE: 'dev',
     SPRING_DATASOURCE_URL: `${jdbc}?currentSchema=catalogo,public`,
     SPRING_DATASOURCE_USERNAME: ROLES.catalogo[0], CATALOGO_DB_PASSWORD: ROLES.catalogo[1], SPRING_JPA_SHOW_SQL: 'false',
-    SERVICIOS_PRESTAMOS_URL: `http://127.0.0.1:${monolitoPort}` } });
+    SERVICIOS_PRESTAMOS_URL: `http://127.0.0.1:${prestamosPort}` } });
   await ready(`http://127.0.0.1:${catalogoPort}/actuator/health`, catalogo, /Started CatalogoApplication/);
   const importacion = start(mvn, [repo, '-pl', 'importacion-service', '-am', 'spring-boot:run', '-q'], { cwd: backend, env: {
     ...common, SERVER_PORT: String(importacionPort), SPRING_DATASOURCE_URL: `${jdbc}?currentSchema=importacion`,
@@ -126,11 +127,11 @@ try {
   await ready(`http://127.0.0.1:${importacionPort}/actuator/health`, importacion, /Started ImportacionApplication/);
   const gateway = start(mvn, [repo, '-pl', 'gateway', '-am', 'spring-boot:run', '-q'], { cwd: backend, env: {
     ...common, SERVER_PORT: String(backendPort),
-    SERVICIOS_USUARIOS_URL: `http://127.0.0.1:${usuariosPort}`, SERVICIOS_MONOLITO_URL: `http://127.0.0.1:${monolitoPort}`,
+    SERVICIOS_USUARIOS_URL: `http://127.0.0.1:${usuariosPort}`, SERVICIOS_PRESTAMOS_URL: `http://127.0.0.1:${prestamosPort}`,
     SERVICIOS_CATALOGO_URL: `http://127.0.0.1:${catalogoPort}`, SERVICIOS_IMPORTACION_URL: `http://127.0.0.1:${importacionPort}` } });
   await ready(`http://127.0.0.1:${backendPort}/api/health`, gateway, /Started GatewayApplication/);
   const env = common;
-  // Libros y copias en el esquema de Catálogo; la circulación del monolito se completa con la
+  // Libros y copias en el esquema de Catálogo; la circulación de Préstamos se completa con la
   // sincronización interna de Catálogo (la misma que usa la importación).
   execFileSync('docker', ['exec', '-i', containerId, 'psql', '-X', '-v', 'ON_ERROR_STOP=1', '-U', ROLES.catalogo[0], '-d', DB], {
     input: `INSERT INTO libros (titulo, autor, categoria) SELECT 'E2E Pagina ' || lpad(i::text, 2, '0'), 'Autor E2E', 'Categoria E2E' FROM generate_series(1, 25) i;
