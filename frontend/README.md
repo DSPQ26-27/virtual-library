@@ -262,9 +262,12 @@ proporciona los títulos por su API interna existente. Si faltan datos remotos,
 la respuesta conserva las filas y añade `datosIncompletos: true`. Los préstamos
 cancelados quedan fuera de estas tres vistas: no son préstamos vigentes ni
 devoluciones. Los detalles están en [contrato-prestamos.md](../docs/contrato-prestamos.md#supervisión-de-préstamos-us13-138).
-La validación completa entre React, Gateway y los servicios, incluida E2E,
-corresponde a #140 y queda pendiente. Las pruebas del panel de #139 simulan
-las respuestas de la API.
+Las pruebas del panel de #139 simulan las respuestas de la API. La validación
+de #140 añade siete escenarios E2E con PostgreSQL y servicios reales: roles,
+filtros, historial, paginación, recuperación tras fallos de comunicación y
+responsive. Se ejecutan con `npm run test:e2e` o, para este panel,
+`npm run test:e2e -- supervision.spec.js`. Preparación y resultados en
+[validacion-supervision-prestamos.md](../docs/validacion-supervision-prestamos.md).
 
 ## Desarrollo y pruebas
 
