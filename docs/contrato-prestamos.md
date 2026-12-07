@@ -246,8 +246,8 @@ Gateway en `/swagger-ui/index.html` y `/v3/api-docs`.
 Las pruebas de #138 incluyen reglas del servicio, SQL y permisos con H2
 aislado, contrato HTTP del cliente de Usuarios, proveedor de la nueva API
 interna y encaminamiento del Gateway con destinos simulados. La validación
-completa del panel con todos los servicios reales y la prueba E2E corresponden
-a #140.
+completa del panel con los servicios reales se realiza en #140 y se documenta
+en [validacion-supervision-prestamos.md](validacion-supervision-prestamos.md).
 
 Validación local del 7 de diciembre de 2026, ejecutada desde `backend`:
 
@@ -269,7 +269,10 @@ los módulos comprobados:
 Los informes se generan en `backend/<modulo>/target/surefire-reports/` y
 `backend/<modulo>/target/site/jacoco/`. No se ejecutó la suite PostgreSQL de
 Testcontainers porque Docker estaba detenido. Estos resultados corresponden
-a H2 y a las pruebas HTTP indicadas; no acreditan el recorrido E2E de #140.
+a H2 y a las pruebas HTTP indicadas; no acreditan por sí mismos el recorrido
+E2E. Posteriormente, #140 ha validado el panel con PostgreSQL 17.11 y los
+servicios reales: siete escenarios nuevos y los cinco recorridos E2E
+existentes superados, con los resultados y límites en el documento enlazado.
 
 ## Renovación de préstamos (US09)
 

@@ -5,6 +5,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { stripVTControlCharacters } from 'node:util';
 import path from 'node:path';
+import { crearControlServicios, crearEnlaceServicio } from './helpers/servicios-controlados.mjs';
 
 const frontend = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const backend = path.resolve(frontend, '../backend');
@@ -15,7 +16,9 @@ const ROLES = { usuarios: ['usuarios_user', 'e2e_usuarios'], prestamos: ['presta
   catalogo: ['catalogo_user', 'e2e_catalogo'], importacion: ['importacion_user', 'e2e_importacion'] };
 const name = `biblioteca-e2e-${randomUUID().slice(0, 12)}`;
 const children = [];
+const enlaces = [];
 let containerId;
+let control;
 function docker(args) { return execFileSync('docker', args, { encoding: 'utf8', timeout: 120_000 }).trim(); }
 async function port() {
   const server = createServer();
@@ -90,13 +93,19 @@ try {
   const usuariosPort = await port(); const prestamosPort = await port();
   const catalogoPort = await port(); const importacionPort = await port();
   const backendPort = await port(); const frontendPort = await port();
+  // Fallos E2E sin respuestas simuladas: se cortan enlaces TCP de este entorno, no procesos ajenos.
+  const usuariosEnlace = await crearEnlaceServicio(usuariosPort);
+  const catalogoEnlace = await crearEnlaceServicio(catalogoPort);
+  enlaces.push(usuariosEnlace, catalogoEnlace);
+  control = await crearControlServicios({ usuarios: usuariosEnlace, catalogo: catalogoEnlace });
   const jdbc = `jdbc:postgresql://127.0.0.1:${dbPort}/${DB}`;
   const common = { ...process.env, SPRING_DATASOURCE_DRIVER_CLASS_NAME: 'org.postgresql.Driver',
-    JWT_SECRET: process.env.JWT_SECRET || randomBytes(32).toString('hex'),
+    JWT_SECRET: randomBytes(32).toString('hex'),
     INTERNAL_TOKEN: randomBytes(24).toString('hex'),
     E2E_BACKEND_PORT: String(backendPort), E2E_BASE_URL: `http://127.0.0.1:${frontendPort}`,
     E2E_CONTAINER_ID: containerId, E2E_CONTAINER_LABEL: name, E2E_DB_NAME: DB,
-    E2E_DB_USUARIOS_ROL: ROLES.usuarios[0] };
+    E2E_DB_USUARIOS_ROL: ROLES.usuarios[0],
+    E2E_CONTROL_URL: control.url, E2E_CONTROL_TOKEN: control.token };
   for (const key of Object.keys(common)) if (/^SPRING_(FLYWAY_(URL|USER|PASSWORD)|PROFILES_ACTIVE)$/i.test(key)) delete common[key];
   delete common.JAVA_TOOL_OPTIONS; delete common.JDK_JAVA_OPTIONS; delete common.SPRING_APPLICATION_JSON;
   const mvn = process.platform === 'win32' ? 'mvn.cmd' : 'mvn';
@@ -110,25 +119,28 @@ try {
   const prestamos = start(mvn, [repo, '-pl', 'prestamos-service', '-am', 'spring-boot:run', '-q'], { cwd: backend, env: {
     ...common, SERVER_PORT: String(prestamosPort), SPRING_PROFILES_ACTIVE: 'dev',
     SPRING_DATASOURCE_URL: `${jdbc}?currentSchema=prestamos`,
-    SPRING_DATASOURCE_USERNAME: ROLES.prestamos[0], PRESTAMOS_DB_PASSWORD: ROLES.prestamos[1], SPRING_JPA_SHOW_SQL: 'false',
-    SERVICIOS_USUARIOS_URL: `http://127.0.0.1:${usuariosPort}`, SERVICIOS_CATALOGO_URL: `http://127.0.0.1:${catalogoPort}` } });
+    SPRING_DATASOURCE_USERNAME: ROLES.prestamos[0], SPRING_DATASOURCE_PASSWORD: ROLES.prestamos[1],
+    PRESTAMOS_DB_PASSWORD: ROLES.prestamos[1], SPRING_JPA_SHOW_SQL: 'false',
+    SERVICIOS_USUARIOS_URL: usuariosEnlace.url, SERVICIOS_CATALOGO_URL: catalogoEnlace.url } });
   await ready(`http://127.0.0.1:${prestamosPort}/actuator/health`, prestamos, /Started PrestamosApplication/);
   // Perfil dev de Catálogo: los libros 1-4 y las copias 1-4 que corresponden a la circulación de Préstamos.
   const catalogo = start(mvn, [repo, '-pl', 'catalogo-service', '-am', 'spring-boot:run', '-q'], { cwd: backend, env: {
     ...common, SERVER_PORT: String(catalogoPort), SPRING_PROFILES_ACTIVE: 'dev',
     SPRING_DATASOURCE_URL: `${jdbc}?currentSchema=catalogo,public`,
-    SPRING_DATASOURCE_USERNAME: ROLES.catalogo[0], CATALOGO_DB_PASSWORD: ROLES.catalogo[1], SPRING_JPA_SHOW_SQL: 'false',
+    SPRING_DATASOURCE_USERNAME: ROLES.catalogo[0], SPRING_DATASOURCE_PASSWORD: ROLES.catalogo[1],
+    CATALOGO_DB_PASSWORD: ROLES.catalogo[1], SPRING_JPA_SHOW_SQL: 'false',
     SERVICIOS_PRESTAMOS_URL: `http://127.0.0.1:${prestamosPort}` } });
   await ready(`http://127.0.0.1:${catalogoPort}/actuator/health`, catalogo, /Started CatalogoApplication/);
   const importacion = start(mvn, [repo, '-pl', 'importacion-service', '-am', 'spring-boot:run', '-q'], { cwd: backend, env: {
     ...common, SERVER_PORT: String(importacionPort), SPRING_DATASOURCE_URL: `${jdbc}?currentSchema=importacion`,
-    SPRING_DATASOURCE_USERNAME: ROLES.importacion[0], IMPORTACION_DB_PASSWORD: ROLES.importacion[1],
-    SERVICIOS_CATALOGO_URL: `http://127.0.0.1:${catalogoPort}` } });
+    SPRING_DATASOURCE_USERNAME: ROLES.importacion[0], SPRING_DATASOURCE_PASSWORD: ROLES.importacion[1],
+    IMPORTACION_DB_PASSWORD: ROLES.importacion[1],
+    SERVICIOS_CATALOGO_URL: catalogoEnlace.url } });
   await ready(`http://127.0.0.1:${importacionPort}/actuator/health`, importacion, /Started ImportacionApplication/);
   const gateway = start(mvn, [repo, '-pl', 'gateway', '-am', 'spring-boot:run', '-q'], { cwd: backend, env: {
     ...common, SERVER_PORT: String(backendPort),
-    SERVICIOS_USUARIOS_URL: `http://127.0.0.1:${usuariosPort}`, SERVICIOS_PRESTAMOS_URL: `http://127.0.0.1:${prestamosPort}`,
-    SERVICIOS_CATALOGO_URL: `http://127.0.0.1:${catalogoPort}`, SERVICIOS_IMPORTACION_URL: `http://127.0.0.1:${importacionPort}` } });
+    SERVICIOS_USUARIOS_URL: usuariosEnlace.url, SERVICIOS_PRESTAMOS_URL: `http://127.0.0.1:${prestamosPort}`,
+    SERVICIOS_CATALOGO_URL: catalogoEnlace.url, SERVICIOS_IMPORTACION_URL: `http://127.0.0.1:${importacionPort}` } });
   await ready(`http://127.0.0.1:${backendPort}/api/health`, gateway, /Started GatewayApplication/);
   const env = common;
   // Libros y copias en el esquema de Catálogo; la circulación de Préstamos se completa con la
@@ -143,7 +155,7 @@ INSERT INTO ejemplares (libro_id, codigo) SELECT id, 'COPIA-' || id FROM libros 
   console.log('Circulación sincronizada:', await sincronizacion.text());
   const vite = start(process.execPath, ['node_modules/vite/bin/vite.js', '--config', 'e2e/vite.config.js', '--host', '127.0.0.1', '--port', String(frontendPort), '--strictPort'], { cwd: frontend, env });
   await ready(env.E2E_BASE_URL, vite, /VITE v.*ready in/);
-  const tests = start(process.execPath, ['node_modules/@playwright/test/cli.js', 'test'], { cwd: frontend, env });
+  const tests = start(process.execPath, ['node_modules/@playwright/test/cli.js', 'test', ...process.argv.slice(2)], { cwd: frontend, env });
   const result = await new Promise((resolve, reject) => { tests.once('error', reject); tests.once('exit', resolve); });
   if (result !== 0) process.exitCode = result || 1;
 } catch (error) {
@@ -151,6 +163,8 @@ INSERT INTO ejemplares (libro_id, codigo) SELECT id, 'COPIA-' || id FROM libros 
   process.exitCode = 1;
 } finally {
   for (const child of children.reverse()) stop(child);
+  if (control) await control.cerrar();
+  for (const enlace of enlaces) await enlace.cerrar();
   if (containerId) {
     try {
       const label = docker(['inspect', '--format', '{{index .Config.Labels "biblioteca.e2e"}}', containerId]);

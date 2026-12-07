@@ -9,6 +9,8 @@ backend/**/target/
 # JS
 frontend/node_modules/
 frontend/dist/
+frontend/playwright-report/
+frontend/test-results/
 # IDE
 .idea/
 .vscode/
