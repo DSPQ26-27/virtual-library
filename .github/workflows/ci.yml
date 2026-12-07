@@ -172,3 +172,32 @@ jobs:
           name: frontend-dist
           path: frontend/dist/
           if-no-files-found: error
+
+  # Despliegue (#123): construye todas las imágenes, levanta el Compose completo en el runner, espera a
+  # que todos los contenedores estén sanos y hace una prueba de humo contra el gateway y la web.
+  despliegue:
+    name: Docker Compose - imágenes y arranque del sistema
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - name: Preparar el .env desde la plantilla
+        run: cp .env.example .env
+      - name: Construir las imágenes
+        run: docker compose -f compose.microservicios.yml build
+      - name: Arrancar y esperar a que todos los contenedores estén sanos
+        run: docker compose -f compose.microservicios.yml up -d --wait --wait-timeout 300
+      - name: Prueba de humo (gateway, web y proxy de la web)
+        run: |
+          curl -fsS http://localhost:8080/api/health | tee salud.json
+          grep -q '"estado":"UP"' salud.json
+          curl -fsS http://localhost:5173/ | grep -q 'id="root"'
+          curl -fsS http://localhost:5173/api/health | grep -q '"estado":"UP"'
+      - name: Mostrar registros si algo ha fallado
+        if: failure()
+        run: |
+          docker compose -f compose.microservicios.yml ps -a
+          docker compose -f compose.microservicios.yml logs --no-color
+      - name: Parar y borrar el entorno
+        if: always()
+        run: docker compose -f compose.microservicios.yml down -v
