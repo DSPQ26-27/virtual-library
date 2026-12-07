@@ -11,10 +11,17 @@ permissions:
   contents: read
 
 jobs:
+  # Un job por módulo del backend (#122): GitHub crea uno por cada valor de la matriz y los ejecuta en
+  # paralelo. Cada uno compila su módulo con lo que necesita (-am), pasa sus pruebas y comprueba su
+  # cobertura con jacoco:check (mínimo 80 % de líneas, definido en backend/pom.xml).
   backend:
-    name: Backend - JUnit, H2 y JaCoCo
+    name: Backend ${{ matrix.modulo }} - JUnit, H2 y JaCoCo
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        modulo: [comun-seguridad, gateway, usuarios-service, catalogo-service, prestamos-service, importacion-service]
     defaults:
       run:
         working-directory: backend
@@ -26,17 +33,16 @@ jobs:
           java-version: '21'
           cache: maven
           cache-dependency-path: backend/**/pom.xml
-      - name: Compilar, ejecutar las pruebas habituales y comprobar cobertura (JaCoCo >= 80 %)
-        run: mvn --batch-mode --no-transfer-progress verify
-      - name: Publicar informes de pruebas y cobertura
+      - name: Compilar, probar y comprobar la cobertura del módulo (JaCoCo >= 80 %)
+        run: mvn --batch-mode --no-transfer-progress -pl ${{ matrix.modulo }} -am verify
+      - name: Publicar informes de pruebas y cobertura del módulo
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: backend-informes
+          name: backend-informes-${{ matrix.modulo }}
           path: |
-            backend/*/target/site/jacoco/
-            backend/*/target/surefire-reports/
-            backend/jacoco-report/target/site/jacoco-aggregate/
+            backend/${{ matrix.modulo }}/target/site/jacoco/
+            backend/${{ matrix.modulo }}/target/surefire-reports/
           if-no-files-found: warn
 
   postgres:
