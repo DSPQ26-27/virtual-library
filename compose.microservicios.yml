@@ -1,14 +1,16 @@
 # Arquitectura de microservicios (issues #100-#106): PostgreSQL con una única base "biblioteca" y un
 # esquema + rol por servicio, Usuarios (8081), Catálogo (8082), Préstamos (8083),
-# Importación (8084) y gateway (8080, el único puerto publicado junto a PostgreSQL).
+# Importación (8084), gateway (8080) y frontend (Nginx con la web compilada, #111).
+# Todos van en la red interna biblioteca-net y se llaman por su nombre (http://usuarios:8081...).
+# Solo el frontend (5173) y el gateway (8080) publican puerto, y solo en 127.0.0.1 (#112).
 #
 #   docker compose -f compose.microservicios.yml up --build
 #
-# El frontend (npm run dev) sigue apuntando a http://localhost:8080, ahora el gateway.
+# La web queda en http://localhost:5173. Para desarrollar con recarga en caliente se puede parar el
+# contenedor frontend y usar npm run dev, cuyo proxy apunta al gateway (http://localhost:8080).
 # Va en un fichero aparte de compose.yml para no tocar el entorno actual (base biblioteca_db y
 # usuario biblioteca_user de la versión monolítica anterior, las pruebas de rendimiento y los
-# scripts de importación). Usa otro volumen y otro contenedor, pero el mismo puerto 5432: no
-# levantes los dos a la vez (o cambia POSTGRES_PUERTO).
+# scripts de importación). Usa otro volumen y otro contenedor.
 #
 # Catálogo de 100.000 libros: IMPORTACION_AUTO=true lo importa al arrancar si Catálogo tiene menos
 # libros de los esperados (una sola vez), o bien un bibliotecario lanza POST /api/importaciones.
@@ -29,8 +31,12 @@ services:
       CATALOGO_DB_PASSWORD: ${CATALOGO_DB_PASSWORD:?Define CATALOGO_DB_PASSWORD}
       PRESTAMOS_DB_PASSWORD: ${PRESTAMOS_DB_PASSWORD:?Define PRESTAMOS_DB_PASSWORD}
       IMPORTACION_DB_PASSWORD: ${IMPORTACION_DB_PASSWORD:?Define IMPORTACION_DB_PASSWORD}
-    ports:
-      - "127.0.0.1:${POSTGRES_PUERTO:-5432}:5432"
+    # Sin puerto publicado (#112): los servicios llegan por la red interna (postgres:5432) y para
+    # consultar a mano: docker exec -it biblioteca-ms-postgres psql -U biblioteca_admin -d biblioteca
+    # Para conectar una herramienta externa (DBeaver, pgAdmin) o arrancar un servicio con mvn fuera
+    # de Docker, descomentar estas dos líneas (solo accesible desde este ordenador):
+    # ports:
+    #   - "127.0.0.1:${POSTGRES_PUERTO:-5432}:5432"
     volumes:
       - biblioteca_ms_pgdata:/var/lib/postgresql/data
       - ./docker/postgres/init:/docker-entrypoint-initdb.d:ro
@@ -187,6 +193,24 @@ services:
         condition: service_healthy
       importacion:
         condition: service_healthy
+
+  # Web (#111): React compilada y servida por Nginx, que reenvía /api al gateway por la red interna.
+  # Web y API salen del mismo origen, así que las cookies de sesión y CSRF funcionan sin CORS.
+  frontend:
+    build:
+      context: ./frontend
+    image: biblioteca/frontend:local
+    ports:
+      - "127.0.0.1:${FRONTEND_PUERTO:-5173}:8080"
+    depends_on:
+      gateway:
+        condition: service_healthy
+
+# Red interna común: los contenedores se ven entre sí por su nombre; desde fuera solo se llega a los
+# puertos publicados (frontend y gateway).
+networks:
+  default:
+    name: biblioteca-net
 
 volumes:
   biblioteca_ms_pgdata:
