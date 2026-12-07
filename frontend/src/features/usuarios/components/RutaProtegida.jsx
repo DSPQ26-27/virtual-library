@@ -1,0 +1,41 @@
+import { Link, Navigate } from "react-router";
+import { useAuth } from "../sesion/AuthContext.js";
+import { canManageCatalog, isStudent } from "../sesion/roles.js";
+import { PanelMensaje } from "../../../shared/ui/pagina.jsx";
+
+/** Qué exige cada tipo de ruta y qué se explica si el usuario no lo cumple. */
+const PERMISOS = {
+  personal: {
+    permitido: canManageCatalog,
+    mensaje: "Solo bibliotecarios y administradores pueden gestionar el catálogo.",
+  },
+  estudiante: {
+    permitido: isStudent,
+    mensaje: "Esta sección solo está disponible para estudiantes.",
+  },
+};
+
+/**
+ * Ruta que exige sesión iniciada y, opcionalmente, un rol: "personal" (bibliotecario o
+ * administrador, #52) o "estudiante". Sin sesión lleva al login.
+ */
+export default function RutaProtegida({ rol, children }) {
+  const { user, status } = useAuth();
+
+  if (status === "checking") {
+    return <p role="status" className="py-10 text-center text-muted-foreground">Comprobando sesión…</p>;
+  }
+  if (status === "error") return null;
+  if (!user) return <Navigate to="/login" replace />;
+
+  const permiso = rol && PERMISOS[rol];
+  if (permiso && !permiso.permitido(user)) {
+    return (
+      <PanelMensaje role="alert" titulo="No tienes permiso">
+        <p>{permiso.mensaje}</p>
+        <Link to="/catalogo">Volver al catálogo</Link>
+      </PanelMensaje>
+    );
+  }
+  return children;
+}

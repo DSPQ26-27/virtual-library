@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { getBooks, getCategories } from "../src/services/books.js";
+import { getBooks, getCategories } from "../src/features/catalogo/servicios/books.js";
 
 const book = { id: 1, titulo: "Libro de prueba", autor: "Autor de prueba", disponible: true };
 const page = { content: [book], page: 0, size: 20, totalElements: 1, totalPages: 1 };

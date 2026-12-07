@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { joinWaitlist, getMyWaitlist, cancelWaitlist, WaitlistError } from "../src/services/waitlist.js";
+import { joinWaitlist, getMyWaitlist, cancelWaitlist, WaitlistError } from "../src/features/prestamos/servicios/waitlist.js";
 
 const solicitud = { id: 7, libroId: 25, titulo: "Libro", fechaSolicitud: "2026-11-18T12:00:00", estado: "PENDIENTE" };
 
@@ -45,12 +45,17 @@ test("cancelación envía CSRF y acepta CANCELADA", async (t) => {
 });
 
 test("conserva errores HTTP de sesión, permisos y negocio", async (t) => {
-  for (const status of [401, 403, 404, 409]) {
+  for (const status of [403, 404, 409]) {
     t.mock.restoreAll();
     mockApi(t, () => Response.json({ message: "Solicitud rechazada" }, { status }));
     await assert.rejects(joinWaitlist(25), (error) =>
       error.status === status && error.message === "Solicitud rechazada");
   }
+  // Un 401 siempre muestra el mensaje común de sesión caducada (cliente HTTP único, #109).
+  t.mock.restoreAll();
+  mockApi(t, () => Response.json({ message: "Solicitud rechazada" }, { status: 401 }));
+  await assert.rejects(joinWaitlist(25), (error) =>
+    error.status === 401 && error.message === "Tu sesión ha caducado. Inicia sesión de nuevo.");
 });
 
 test("errores de red y JSON inválido permiten comprobar después el estado", async (t) => {

@@ -1,11 +1,11 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, expect, it, vi } from 'vitest';
-import AuthProvider from '../../src/auth/AuthProvider.jsx';
-import { useAuth } from '../../src/auth/AuthContext.js';
-import { getCurrentUser, login, logout } from '../../src/services/session.js';
+import AuthProvider from '../../src/features/usuarios/sesion/AuthProvider.jsx';
+import { useAuth } from '../../src/features/usuarios/sesion/AuthContext.js';
+import { getCurrentUser, login, logout } from '../../src/features/usuarios/servicios/session.js';
 
-vi.mock('../../src/services/session.js', () => ({ getCurrentUser: vi.fn(), login: vi.fn(), logout: vi.fn() }));
+vi.mock('../../src/features/usuarios/servicios/session.js', () => ({ getCurrentUser: vi.fn(), login: vi.fn(), logout: vi.fn() }));
 beforeEach(() => vi.resetAllMocks());
 
 function EstadoSesion() {

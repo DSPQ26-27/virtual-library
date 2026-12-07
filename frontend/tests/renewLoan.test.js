@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { LoanError, renewLoan } from "../src/services/loans.js";
+import { LoanError, renewLoan } from "../src/features/prestamos/servicios/loans.js";
 
 const renovado = { id: 12, estado: "ACTIVO", numeroRenovaciones: 1, fechaVencimiento: "2026-12-31T10:00:00" };
 

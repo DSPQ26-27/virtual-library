@@ -43,7 +43,7 @@ public class LibroService {
         // 3. Entidad -> DTO
         List<LibroResponse> contenido = pagina.getContent().stream()
             .map(libro -> new LibroResponse(libro.getId(), libro.getTitulo(), libro.getAutor(),
-                prestables.contains(libro.getId())))
+                prestables.contains(libro.getId()), libro.getCategoria(), libro.getPortadaUrl()))
             .toList();
 
         return new PaginaLibrosResponse(contenido, pagina.getNumber(), pagina.getSize(),

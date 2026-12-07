@@ -2,9 +2,9 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   CatalogAdminError, createBook, getBook, retireBook, updateBook,
-} from "../src/services/catalogAdmin.js";
-import { canManageCatalog } from "../src/auth/roles.js";
-import { EMPTY_BOOK, toFormValues, toRequest, validateBook } from "../src/services/bookValidation.js";
+} from "../src/features/catalogo/servicios/catalogAdmin.js";
+import { canManageCatalog } from "../src/features/usuarios/sesion/roles.js";
+import { EMPTY_BOOK, toFormValues, toRequest, validateBook } from "../src/features/catalogo/lib/bookValidation.js";
 
 // Pruebas de la gestión del catálogo en el frontend (#52).
 

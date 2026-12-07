@@ -61,7 +61,9 @@ HTTP 200 con una página del catálogo:
       "id": 1,
       "titulo": "Don Quijote de la Mancha",
       "autor": "Miguel de Cervantes",
-      "disponible": true
+      "disponible": true,
+      "categoria": "Literatura",
+      "portadaUrl": "https://covers.openlibrary.org/b/id/13272351-L.jpg"
     }
   ],
   "page": 0,
@@ -76,6 +78,8 @@ Campos de cada libro:
 - titulo: texto no vacío.
 - autor: texto no vacío.
 - disponible: booleano.
+- categoria: texto o null. Lo usa el frontend para el color de la portada generada (#107).
+- portadaUrl: URL http(s) de la portada o null.
 
 Campos de la página:
 - content: libros de la página solicitada.
@@ -136,8 +140,9 @@ Los errores no deben devolverse como HTTP 200 ni como una página vacía.
   buscar por texto o cambiar de vista.
 - Cancela peticiones obsoletas y evita aplicar sus resultados o errores.
 - 401 vigente expira la sesión; 403 muestra el error sin cerrar sesión.
-- Las tarjetas solo muestran id como clave, título, autor y disponibilidad;
-  LibroResponse no incluye categoría, portada ni número de ejemplares.
+- Las tarjetas muestran la portada (generada con la categoría o la foto de
+  portadaUrl), título, autor y disponibilidad. LibroResponse no incluye el
+  número de ejemplares.
 
 ## Estado
 

@@ -1,6 +1,71 @@
 # Frontend de Biblioteca Virtual
 
-React + Vite. El catálogo US04 consume la API paginada de Spring Boot.
+React + Vite + Tailwind CSS 4. El catálogo US04 consume la API paginada de Spring Boot.
+
+## Organización del código (#108) y cliente HTTP (#109)
+
+```
+src/
+  main.jsx, index.css
+  app/                 rutas (App.jsx) y marco de la aplicación (Layouts.jsx)
+  shared/              lo común a todas las funcionalidades
+    servicios/http.js  cliente HTTP único
+    servicios/usePeticion.js estado de carga (datos, error, cargando, recargar)
+    ui/                Button, formularios, Aviso, cabecera de página
+    lib/               utilidades (cn, fechas)
+  features/
+    usuarios/          servicios (sesión, registro), sesion (AuthProvider, roles), components (login, registro, RutaProtegida)
+    catalogo/          servicios (libros, gestión, ejemplares), hooks, lib (validación, portadas), components
+    prestamos/         servicios (préstamos, lista de espera), hooks, components
+    importacion/       vacía: aún no hay pantallas de importación
+```
+
+En cada funcionalidad, `servicios/` es el acceso a datos (no se llama `api/` para no confundirse con la ruta /api del Gateway), `hooks/` y `lib/` la lógica y
+`components/` la presentación.
+
+Ninguna pantalla llama a `fetch`: todos los servicios usan `src/shared/servicios/http.js`, que
+
+- apunta a una única URL base, `VITE_API_URL` (por defecto `/api`, que Vite en
+  desarrollo y Nginx en Docker reenvían al Gateway);
+- envía la cookie de sesión y añade el token CSRF en POST, PUT y DELETE;
+- aplica un timeout de 10 s y permite cancelar con `AbortSignal`;
+- lanza siempre un `ApiError` (cada funcionalidad tiene su subclase: `CatalogError`,
+  `LoanError`...) con `status`, `code`, `fieldErrors` y un mensaje uniforme: 401 sesión
+  caducada, 403 sin permiso, 429 demasiadas peticiones, 5xx error del servidor, sin
+  conexión, o el texto que envía el backend en los errores de negocio;
+- ante un 401 avisa a `AuthProvider` (`alCaducarSesion`), que cierra la sesión, y las
+  rutas protegidas llevan al login. Las pantallas no tienen que tratar el 401.
+
+## Diseño (B2 · Portada tipográfica, #107)
+
+Tema oscuro de "estantería": Manrope para la interfaz, Libre Caslon Display para los
+títulos y un único acento coral. Las fuentes se sirven desde el propio bundle
+(@fontsource), sin depender de Google Fonts.
+
+- `src/index.css`: tokens del tema (`@theme`, nombres de shadcn/ui: background,
+  card, muted, primary, destructive…).
+- `src/shared/ui/`: componentes base al estilo shadcn/ui (Button y
+  `buttonVariants`, Label, Input, Textarea, Select nativo, Aviso). Sin Radix:
+  solo `class-variance-authority`, `clsx` y `tailwind-merge` (`src/shared/lib/utils.js`).
+- `src/features/catalogo/components/PortadaGenerada.jsx`: portada de cada libro generada con CSS.
+  El color y el dibujo dependen de la categoría (las 15 del catálogo importado,
+  `src/features/catalogo/lib/portadas.js`); el título va en serif y la posición del dibujo cambia
+  con el título. Si el libro trae `portadaUrl`, la foto se pone encima (si no
+  carga, se queda la generada). Es decorativa (`aria-hidden`).
+- `src/app/Layouts.jsx`: cabecera con navegación y pantallas de acceso con muro de
+  portadas; `src/shared/ui/pagina.jsx`: cabecera de página y panel de mensajes.
+- `src/shared/lib/fechas.js`: días que faltan o de retraso de cada préstamo.
+
+Pantallas: login y registro, catálogo (rejilla de portadas), ficha del libro
+(`/libros/:id`, con «En la misma balda»: otros libros de la misma categoría con
+`GET /api/libros?categoria=`), mis préstamos (contador de días, cupo y aviso de
+préstamo vencido), mis reservas, mi biblioteca y gestión (añadir/editar libro con
+vista previa de la portada y ejemplares).
+
+`GET /api/libros` devuelve `categoria` y `portadaUrl` de cada libro (campos
+añadidos en catalogo-service para este diseño), así que la rejilla dibuja cada
+portada con el color de su categoría o con su foto. Los libros sin categoría
+("Sin clasificar") tienen portada neutra.
 
 ## Uso del catálogo
 
@@ -33,14 +98,12 @@ estudiantes el catálogo no cambia. Usa la API de la Issue #51; contrato en
 
 Archivos:
 
-- src/services/catalogAdmin.js: getBook, createBook, updateBook y retireBook;
-  token CSRF en POST, PUT y DELETE; errores como CatalogAdminError.
-- src/services/bookValidation.js: validación y conversión formulario ↔ API.
-- src/auth/roles.js: canManageCatalog(user).
-- src/components/StaffRoute.jsx: ProtectedRoute + rol de personal; si no, "No tienes permiso".
-- src/components/BookForm.jsx y BookForm.css: formulario de crear y editar,
-  reutilizando los estilos de RegisterForm.css.
-- src/services/session.js exporta csrfToken() para reutilizarlo.
+- src/features/catalogo/servicios/catalogAdmin.js: getBook, createBook, updateBook y
+  retireBook; errores como CatalogAdminError (el CSRF lo pone el cliente HTTP).
+- src/features/catalogo/lib/bookValidation.js: validación y conversión formulario ↔ API.
+- src/features/usuarios/sesion/roles.js: canManageCatalog(user).
+- src/features/usuarios/components/RutaProtegida.jsx con rol="personal": si no, "No tienes permiso".
+- src/features/catalogo/components/BookForm.jsx: formulario de crear y editar.
 
 Ocultar los botones no es la seguridad: el backend responde 403 a los
 estudiantes y exige el token CSRF (SecurityConfig).
@@ -62,8 +125,10 @@ base de datos con retirado = true y, como estudiante, sin botones de gestión y
 
 ## Gestión de ejemplares (US06)
 
-En cada tarjeta del catálogo, **Ejemplares** abre `/libros/:id/ejemplares`.
-Los usuarios con sesión pueden ver el identificador, código y estado de cada
+Cada libro del catálogo abre su ficha (`/libros/:id`), que muestra los ejemplares
+activos. Para bibliotecarios y administradores, **Ejemplares** (en la tarjeta) y
+**Gestionar ejemplares** (en la ficha) abren `/libros/:id/ejemplares`, que
+cualquier usuario con sesión puede consultar. Ahí se ven el identificador, código y estado de cada
 ejemplar, el total registrado (incluidos los retirados) y los disponibles.
 
 Los bibliotecarios y administradores pueden registrar y editar con un único
@@ -95,10 +160,10 @@ Solo para estudiantes (rol STUDENT). Usa POST /api/prestamos de la Issue #58.
 
 Archivos:
 
-- src/services/loans.js: requestLoan, LoanError (con status y code) y formatDueDate.
-- src/components/LoanButton.jsx: botón, confirmación y envío.
-- src/components/CatalogPage.jsx: muestra el botón y el resultado.
-- src/auth/roles.js: isStudent.
+- src/features/prestamos/servicios/loans.js: requestLoan, LoanError (con status y code) y formatDueDate.
+- src/features/prestamos/components/LoanButton.jsx: botón, confirmación y envío.
+- src/features/catalogo/components/CatalogPage.jsx: muestra el botón y el resultado.
+- src/features/usuarios/sesion/roles.js: isStudent.
 - tests/loans.test.js: 9 pruebas del servicio, de los roles y del formato de fecha.
 
 Probado a mano con PostgreSQL: un estudiante pide «Don Quijote de la Mancha»,

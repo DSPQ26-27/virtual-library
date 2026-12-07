@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   EjemplaresError, getEjemplares, createEjemplar, updateEjemplar, retireEjemplar, validateEjemplar,
-} from "../src/services/ejemplares.js";
+} from "../src/features/catalogo/servicios/ejemplares.js";
 
 const ejemplar = { id: 7, codigo: "EJ-0007", estado: "DISPONIBLE", activo: true };
 const datos = { codigo: "EJ-0007", estado: "DISPONIBLE" };

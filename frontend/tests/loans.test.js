@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { formatDueDate, LoanError, requestLoan, TITULO_NO_DISPONIBLE } from "../src/services/loans.js";
-import { isStudent } from "../src/auth/roles.js";
+import { formatDueDate, LoanError, requestLoan, TITULO_NO_DISPONIBLE } from "../src/features/prestamos/servicios/loans.js";
+import { isStudent } from "../src/features/usuarios/sesion/roles.js";
 
 // Pruebas de la solicitud de préstamos en el frontend (#59).
 
