@@ -1,10 +1,10 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, expect, it, vi } from 'vitest';
-import LoanButton from '../../src/components/LoanButton.jsx';
-import { requestLoan } from '../../src/services/loans.js';
+import LoanButton from '../../src/features/prestamos/components/LoanButton.jsx';
+import { requestLoan } from '../../src/features/prestamos/servicios/loans.js';
 
-vi.mock('../../src/services/loans.js', () => ({ requestLoan: vi.fn() }));
+vi.mock('../../src/features/prestamos/servicios/loans.js', () => ({ requestLoan: vi.fn() }));
 beforeEach(() => vi.resetAllMocks());
 const libro = { id: 12, titulo: 'Libro de prueba', disponible: true };
 

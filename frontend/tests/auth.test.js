@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { registerStudent } from "../src/services/auth.js";
+import { registerStudent } from "../src/features/usuarios/servicios/auth.js";
 
 const datos = {
   nombre: " Santi ",

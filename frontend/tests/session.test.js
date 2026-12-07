@@ -4,7 +4,7 @@ import {
   getCurrentUser,
   login,
   logout,
-} from "../src/services/session.js";
+} from "../src/features/usuarios/servicios/session.js";
 
 const user = {
   id: 1,

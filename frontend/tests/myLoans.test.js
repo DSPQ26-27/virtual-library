@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { getMyLoans, LoanError, TITULO_NO_DISPONIBLE } from "../src/services/loans.js";
+import { getMyLoans, LoanError, TITULO_NO_DISPONIBLE } from "../src/features/prestamos/servicios/loans.js";
 
 const activo = { id: 1, libroId: 2, titulo: "Libro", fechaPrestamo: "2026-11-01T10:00:00", fechaVencimiento: "2026-12-01T10:00:00", fechaDevolucion: null, estado: "ACTIVO", numeroRenovaciones: 0 };
 const devuelto = { ...activo, id: 3, fechaDevolucion: "2026-11-20T10:00:00", estado: "DEVUELTO" };

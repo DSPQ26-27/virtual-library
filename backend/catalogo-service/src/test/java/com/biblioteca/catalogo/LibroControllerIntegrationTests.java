@@ -241,6 +241,24 @@ public class LibroControllerIntegrationTests {
     }
 
     @Test
+    void elListadoIncluyeCategoriaYPortadaDeCadaLibro() throws Exception {
+        Libro conPortada = libro("978-0-00-000013-3", "Zzportada Con", "Autor", "Historia", 2000);
+        libro("978-0-00-000014-4", "Zzportada Sin", "Autor", null, 2000);
+        conPortada.actualizarDatos(conPortada.getIsbn(), conPortada.getTitulo(), conPortada.getAutor(),
+            conPortada.getEditorial(), conPortada.getCategoria(), conPortada.getAnioPublicacion(),
+            null, "https://covers.openlibrary.org/b/id/1-L.jpg");
+        libroRepository.saveAndFlush(conPortada);
+
+        buscar("?q=zzportada")
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.content[0].titulo").value("Zzportada Con"))
+            .andExpect(jsonPath("$.content[0].categoria").value("Historia"))
+            .andExpect(jsonPath("$.content[0].portadaUrl").value("https://covers.openlibrary.org/b/id/1-L.jpg"))
+            .andExpect(jsonPath("$.content[1].categoria").doesNotExist())
+            .andExpect(jsonPath("$.content[1].portadaUrl").doesNotExist());
+    }
+
+    @Test
     void titulosIgualesSeDesempatanPorIdEntrePaginas() throws Exception {
         Libro primero = libro("978-0-00-000011-1", "Zzempate", "Autor", "Historia", 2000);
         Libro segundo = libro("978-0-00-000012-2", "Zzempate", "Autor", "Historia", 2001);

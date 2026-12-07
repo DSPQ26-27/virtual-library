@@ -1,10 +1,10 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import RegisterForm from '../../src/components/RegisterForm.jsx';
-import { registerStudent } from '../../src/services/auth.js';
+import RegisterForm from '../../src/features/usuarios/components/RegisterForm.jsx';
+import { registerStudent } from '../../src/features/usuarios/servicios/auth.js';
 
-vi.mock('../../src/services/auth.js', () => ({ registerStudent: vi.fn() }));
+vi.mock('../../src/features/usuarios/servicios/auth.js', () => ({ registerStudent: vi.fn() }));
 
 describe('Registro de estudiantes', () => {
   beforeEach(() => vi.resetAllMocks());

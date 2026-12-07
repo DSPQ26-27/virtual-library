@@ -1,0 +1,71 @@
+@import "tailwindcss";
+@import "@fontsource-variable/manrope";
+@import "@fontsource/libre-caslon-display";
+
+/*
+ * Diseño B2 · Portada tipográfica: tema oscuro de "estantería", Manrope para la interfaz,
+ * Libre Caslon Display para los títulos y un único acento coral.
+ * Los nombres de los colores siguen la convención de shadcn/ui.
+ */
+@theme {
+  --font-sans: "Manrope Variable", "Manrope", system-ui, sans-serif;
+  --font-serif: "Libre Caslon Display", Georgia, "Times New Roman", serif;
+
+  --color-background: #14161b;
+  --color-foreground: #f3f0ea;
+  --color-card: #1f2229;
+  --color-card-hover: #262a33;
+  --color-muted: #262a33;
+  --color-muted-foreground: #b9b5ad;
+  --color-subtle-foreground: #8e8a83;
+  --color-border: #2a2e37;
+  --color-input: #3a3f4b;
+  --color-ring: #ff7a4d;
+
+  --color-primary: #ff7a4d;
+  --color-primary-hover: #ff9670;
+  --color-primary-foreground: #14161b;
+  --color-primary-text: #ff9b78;
+
+  --color-destructive: #f06161;
+  --color-destructive-text: #ffb1ab;
+  --color-destructive-surface: #3a1d20;
+  --color-success-text: #8fd6b0;
+  --color-success-surface: #17302a;
+
+  /* Papel y tinta de las portadas generadas */
+  --color-paper: #f3f0ea;
+  --color-ink: #14161b;
+}
+
+@layer base {
+  html {
+    color-scheme: dark;
+    background-color: var(--color-background);
+  }
+
+  body {
+    margin: 0;
+    min-width: 320px;
+    background-color: var(--color-background);
+    color: var(--color-foreground);
+    font-family: var(--font-sans);
+    font-size: 15px;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-ring);
+    outline-offset: 2px;
+  }
+
+  ::selection {
+    background-color: var(--color-primary);
+    color: var(--color-primary-foreground);
+  }
+
+  a {
+    color: inherit;
+  }
+}

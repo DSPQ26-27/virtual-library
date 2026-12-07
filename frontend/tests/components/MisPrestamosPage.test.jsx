@@ -1,12 +1,12 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, expect, it, vi } from 'vitest';
-import MisPrestamosPage from '../../src/components/MisPrestamosPage.jsx';
-import { getMyLoans, renewLoan, returnLoan } from '../../src/services/loans.js';
+import MisPrestamosPage from '../../src/features/prestamos/components/MisPrestamosPage.jsx';
+import { getMyLoans, renewLoan, returnLoan } from '../../src/features/prestamos/servicios/loans.js';
 
 const sesion = vi.hoisted(() => ({ expireSession: vi.fn() }));
-vi.mock('../../src/auth/AuthContext.js', () => ({ useAuth: () => sesion }));
-vi.mock('../../src/services/loans.js', () => ({
+vi.mock('../../src/features/usuarios/sesion/AuthContext.js', () => ({ useAuth: () => sesion }));
+vi.mock('../../src/features/prestamos/servicios/loans.js', () => ({
   getMyLoans: vi.fn(), renewLoan: vi.fn(), returnLoan: vi.fn(), formatDueDate: date => date,
 }));
 beforeEach(() => vi.resetAllMocks());

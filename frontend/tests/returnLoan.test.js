@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { returnLoan } from "../src/services/loans.js";
+import { returnLoan } from "../src/features/prestamos/servicios/loans.js";
 
 test("envía la devolución con sesión y token CSRF", async (t) => {
   const calls = [];
