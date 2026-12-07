@@ -356,13 +356,13 @@ Cambios de código inevitables al mover:
 
 | Contenedor (nombre DNS en Compose) | Imagen | Puerto interno | Publicado en el host |
 |---|---|---|---|
-| `postgres` | `postgres:17` | 5432 | `127.0.0.1:5432` (solo para herramientas locales) |
+| `postgres` | `postgres:17` | 5432 | no (consultas con `docker exec … psql`; el bloque `ports` está comentado por si hace falta una herramienta externa) |
 | `usuarios` | construida desde `backend/usuarios-service` | 8081 | no |
 | `catalogo` | `backend/catalogo-service` | 8082 | no |
 | `prestamos` | `backend/prestamos-service` | 8083 | no |
 | `importacion` | `backend/importacion-service` | 8084 | no |
 | `gateway` | `backend/gateway` | 8080 | **`8080`** |
-| `frontend` | `frontend/` (Nginx con el `dist` de Vite) | 80 | **`5173`** |
+| `frontend` | `frontend/` (Nginx sin root con el `dist` de Vite) | 8080 | **`5173`** |
 | `catalogo-seed` | `postgres:17` (se ejecuta una vez y termina) | — | — |
 
 Solo el Gateway y el frontend son accesibles desde fuera. Los servicios únicamente se ven entre sí dentro de la red `biblioteca-net`, que es la primera barrera para `/internal/**`.
@@ -392,7 +392,7 @@ ENTRYPOINT ["java", "-XX:MaxRAMPercentage=75", "-jar", "/app/app.jar"]
 
 ### 11.3 `compose.yml` (esquema)
 
-> **Implementado (#100-#106):** `compose.microservicios.yml` con `postgres` (base `biblioteca`), `esquemas` (script de esquemas y roles en cada arranque), `usuarios` (8081), `catalogo` (8082), `prestamos` (8083), `importacion` (8084) y `gateway` (8080, único puerto publicado junto con 5432 en `127.0.0.1`). `compose.yml` solo levanta la base clásica `biblioteca_db`, origen posible de los scripts de migración. Las imágenes se construyen con un único `backend/Dockerfile` parametrizado (`--build-arg MODULO=...`). El esquema de abajo es el destino final, con los cuatro servicios.
+> **Implementado (#100-#106):** `compose.microservicios.yml` con `postgres` (base `biblioteca`), `esquemas` (script de esquemas y roles en cada arranque), `usuarios` (8081), `catalogo` (8082), `prestamos` (8083), `importacion` (8084) `gateway` (8080) y `frontend` (#111/#112, publicado en `127.0.0.1:5173`). Solo el gateway y el frontend publican puerto, ambos en `127.0.0.1`; PostgreSQL no (#112). `compose.yml` solo levanta la base clásica `biblioteca_db`, origen posible de los scripts de migración. Las imágenes se construyen con un único `backend/Dockerfile` parametrizado (`--build-arg MODULO=...`). El esquema de abajo es el destino final, con los cuatro servicios.
 
 ```yaml
 services:
@@ -408,7 +408,7 @@ services:
     volumes:
       - pgdata:/var/lib/postgresql/data
       - ./docker/postgres/init:/docker-entrypoint-initdb.d:ro   # crea los esquemas y un rol por servicio
-    ports: ["127.0.0.1:5432:5432"]
+    # sin ports: solo accesible desde la red interna
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U postgres"]
       interval: 5s
@@ -480,7 +480,7 @@ services:
 
   frontend:
     build: ./frontend            # nginx: sirve dist/ y hace proxy de /api a http://gateway:8080
-    ports: ["5173:80"]
+    ports: ["127.0.0.1:5173:8080"]
     depends_on: [gateway]
     networks: [biblioteca-net]
 
