@@ -193,6 +193,75 @@ El recorrido con React, Spring Boot y PostgreSQL reales se ejecuta con
 entorno temporal y Playwright disponible; preparación y resultados en
 [validacion-renovaciones.md](../docs/validacion-renovaciones.md).
 
+## Supervisión de préstamos (US13, #139)
+
+La ruta `/admin/prestamos` y el enlace **Supervisión de préstamos** se reservan a
+LIBRARIAN y ADMIN mediante `RutaProtegida` y los roles de la sesión. La pantalla
+muestra estudiante, libro, ejemplar y fechas; permite consultar todos los estados,
+activos, vencidos o el historial de devoluciones. Los vencidos llevan etiqueta,
+icono y color de aviso. Las tarjetas se adaptan al ancho de pantalla.
+
+Se mantienen las capas de `features/prestamos/`: `servicios/supervision.js` usa
+el cliente HTTP común, `hooks/useSupervisionPrestamos.js` gestiona filtros y
+paginación, y `components/SupervisionPrestamosPage.jsx` presenta los datos.
+Los filtros y el orden vuelven a la primera página; actualizar conserva la
+consulta. Las peticiones anteriores se cancelan y sus respuestas se descartan.
+Se diferencian carga, error con reintento y lista vacía. Un 401 sigue el mecanismo
+común de caducidad de sesión.
+
+### Contrato propuesto para la API de #138 (pendiente de implementar)
+
+El frontend envía `GET /api/prestamos` al Gateway con `page` (desde 0), `size`
+(20 en el panel) y `sort`. `estado` se omite para consultar todos; sus valores
+son `ACTIVO`, `VENCIDO` y `DEVUELTO`. La ordenación es `fechaPrestamo,desc`
+o `fechaPrestamo,asc`; en el historial cambia a `fechaDevolucion,desc` o
+`fechaDevolucion,asc`.
+
+Ejemplo: `GET /api/prestamos?estado=VENCIDO&page=0&size=20&sort=fechaPrestamo,desc`.
+La respuesta 200 sigue el formato paginado del catálogo:
+
+```json
+{
+  "content": [{
+    "id": 12,
+    "usuarioId": 5,
+    "estudianteNombre": "Ana García",
+    "estudianteEmail": "ana@example.com",
+    "libroId": 1,
+    "titulo": "Don Quijote de la Mancha",
+    "ejemplarId": 3,
+    "ejemplarCodigo": "EJ-0003",
+    "fechaPrestamo": "2026-11-01T10:00:00",
+    "fechaVencimiento": "2026-12-01T10:00:00",
+    "fechaDevolucion": null,
+    "estado": "VENCIDO"
+  }],
+  "page": 0,
+  "size": 20,
+  "totalElements": 1,
+  "totalPages": 1
+}
+```
+
+`VENCIDO` representa un préstamo pendiente de devolución cuyo vencimiento ya
+pasó: lo calcula el servidor y no requiere añadir ese estado a la persistencia.
+El filtro `ACTIVO` excluye los vencidos. Un préstamo devuelto siempre se presenta
+como `DEVUELTO`, con `fechaDevolucion`; en los demás casos esa fecha es null.
+Sin resultados se devuelve `content: []`, `totalElements: 0` y `totalPages: 0`.
+
+Los nombres, correos y títulos pueden ser null si no están disponibles; los
+identificadores siguen siendo obligatorios. Se muestra «Nombre no disponible»
+o «Título no disponible» conservando el préstamo. Los filtros y totales se
+calculan en el servidor antes de paginar; el frontend no filtra una página de
+resultados como si fuera el conjunto completo.
+
+La API de supervisión todavía no existe en el servicio de Préstamos revisado.
+Esta tarea incorpora la llamada HTTP real y documenta el contrato que debe
+implementar #138; un 404/405 muestra indisponibilidad, sin datos ficticios.
+La autorización del endpoint corresponde a #138. La validación entre React,
+Gateway, Préstamos, Usuarios y Catálogo, incluida E2E, corresponde a #140 y
+queda pendiente. Las pruebas de esta tarea simulan las respuestas de la API.
+
 ## Desarrollo y pruebas
 
 Desde frontend, usando las dependencias existentes:

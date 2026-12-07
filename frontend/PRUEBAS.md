@@ -24,6 +24,7 @@ Antes de estos cambios había 128 pruebas Node, sin script npm. Todas simulan
 | `renewLoan.test.js` | Renovaciones, CSRF, errores y respuestas inválidas. |
 | `returnLoan.test.js` | Devolución, CSRF y resultado incierto. |
 | `waitlist.test.js` | Alta, consulta y cancelación de reservas. |
+| `supervision.test.js` | Cliente de supervisión US13: filtros, paginación, contrato, permisos de interfaz, errores y cancelación. |
 
 Los módulos `catalog.browser.mjs`, `ejemplares.browser.mjs`,
 `renewLoan.browser.mjs` y `waitlist.browser.mjs` son pruebas de interfaz en
@@ -74,6 +75,32 @@ backend cubren respuestas de rechazo. No hay selector de orden para probarlo.
 Las pruebas de componentes cubren una selección priorizada, no todas las
 páginas ni todos los estados de red. Las pruebas E2E no demuestran concurrencia,
 rendimiento ni ausencia de errores en otros navegadores.
+
+## Panel React de supervisión (US13, #139)
+
+`tests/supervision.test.js` usa Node y simula `fetch`. Las pruebas de
+`tests/components/SupervisionPrestamosPage.test.jsx` usan Vitest y Testing
+Library, con el servicio de supervisión simulado y las rutas, navegación y
+componentes de autenticación reales del frontend. Comprueban:
+
+- Acceso de LIBRARIAN y ADMIN; ausencia de enlace y de consultas para STUDENT.
+- Espera de sesión y redirección al login cuando no hay usuario.
+- Carga, datos y fechas, vencidos identificados y devoluciones históricas.
+- Filtros enviados al servidor, paginación, ordenación y reinicio de página.
+- Errores con reintento, listas vacías y cancelación de respuestas obsoletas.
+- Recuperación cuando desaparece la última página.
+
+Se ejecutan con `npm run test:unit` y `npm run test:components`.
+El contrato propuesto está en [README.md](README.md#supervisión-de-préstamos-us13-139).
+Estos casos verifican el frontend. La implementación de la API (#138) y la
+validación con servicios reales y E2E (#140) siguen pendientes.
+
+Validación local del 7 de diciembre de 2026: 158 pruebas Node y 26 pruebas
+Vitest superadas; lint y compilación de producción correctos. Revisión visual
+del panel compilado en Chrome headless, con sesión y API simuladas, a 320,
+768 y 1280 px: sin desbordamiento horizontal del documento ni errores de
+JavaScript. Esta revisión responsive no valida el backend ni constituye una
+prueba E2E con los servicios reales.
 
 ## Sincronización corregida al editar libros
 
