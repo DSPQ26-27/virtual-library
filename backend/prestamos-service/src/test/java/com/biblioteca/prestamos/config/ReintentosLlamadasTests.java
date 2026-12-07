@@ -11,6 +11,7 @@ import com.biblioteca.prestamos.usuarios.UsuariosClientConfig;
 import com.biblioteca.prestamos.usuarios.UsuariosFalsoHttp;
 import com.biblioteca.prestamos.usuarios.UsuariosFalsoHttp.Respuesta;
 import com.biblioteca.prestamos.usuarios.UsuariosRemotos;
+import com.biblioteca.prestamos.usuarios.UsuarioResumen;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
@@ -149,6 +150,11 @@ class ReintentosLlamadasTests {
                 @Override
                 public List<EstadoUsuario> estados(IdsRequest ids) {
                     return real.estados(ids);
+                }
+
+                @Override
+                public List<UsuarioResumen> resumenes(IdsRequest ids) {
+                    return real.resumenes(ids);
                 }
             }));
             otro.refresh();

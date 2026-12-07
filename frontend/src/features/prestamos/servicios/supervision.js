@@ -31,7 +31,7 @@ function esPagina(pagina, estado, page, size) {
 
 /**
  * US13 (#139): GET /api/prestamos a través del cliente común del Gateway.
- * Contrato propuesto para la API pendiente de #138: frontend/README.md.
+ * Contrato de la API de #138: docs/contrato-prestamos.md y frontend/README.md.
  * VENCIDO es un estado de consulta calculado por el servidor, no por el reloj del navegador.
  */
 export async function getSupervisedLoans({ estado = "TODOS", page = 0, size = 20, sort = "fechaPrestamo,desc", signal } = {}) {

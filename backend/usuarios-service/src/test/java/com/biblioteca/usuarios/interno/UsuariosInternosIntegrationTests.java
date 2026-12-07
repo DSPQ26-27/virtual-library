@@ -108,4 +108,39 @@ class UsuariosInternosIntegrationTests {
                 .contentType(MediaType.APPLICATION_JSON).content("{\"ids\":[1]}"))
             .andExpect(status().isUnauthorized());
     }
+
+    @Test
+    void resumenesDevuelvenNombresYCorreosSinCredencialesNiDuplicados() throws Exception {
+        mvc.perform(post("/internal/usuarios/resumen").header(CABECERA, TOKEN)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"ids\":[" + luis + "," + ana + ",999999," + ana + "]}"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$", hasSize(2)))
+            .andExpect(jsonPath("$[0].id").value(ana))
+            .andExpect(jsonPath("$[0].nombre").value("Usuario de prueba"))
+            .andExpect(jsonPath("$[0].email").value("ana@example.com"))
+            .andExpect(jsonPath("$[1].id").value(luis))
+            .andExpect(jsonPath("$[1].email").value("luis@example.com"))
+            .andExpect(jsonPath("$[0].passwordHash").doesNotExist())
+            .andExpect(jsonPath("$[0].password_hash").doesNotExist())
+            .andExpect(jsonPath("$[0].rol").doesNotExist());
+        mvc.perform(post("/internal/usuarios/resumen").header(CABECERA, TOKEN)
+                .contentType(MediaType.APPLICATION_JSON).content("{\"ids\":[]}"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$", hasSize(0)));
+    }
+
+    @Test
+    void resumenesExigenTokenInternoYValidanElLote() throws Exception {
+        mvc.perform(post("/internal/usuarios/resumen")
+                .contentType(MediaType.APPLICATION_JSON).content("{\"ids\":[1]}"))
+            .andExpect(status().isUnauthorized());
+        mvc.perform(post("/internal/usuarios/resumen").header(CABECERA, "incorrecto")
+                .contentType(MediaType.APPLICATION_JSON).content("{\"ids\":[1]}"))
+            .andExpect(status().isUnauthorized());
+        for (String cuerpo : new String[]{"{}", "{\"ids\":[null]}", "{\"ids\":\"x\"}",
+                "{\"ids\":[" + "1,".repeat(1000) + "1]}"}) {
+            mvc.perform(post("/internal/usuarios/resumen").header(CABECERA, TOKEN)
+                    .contentType(MediaType.APPLICATION_JSON).content(cuerpo))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.codigo").value("DATOS_NO_VALIDOS"));
+        }
+    }
 }

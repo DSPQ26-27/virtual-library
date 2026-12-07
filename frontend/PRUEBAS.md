@@ -91,9 +91,10 @@ componentes de autenticación reales del frontend. Comprueban:
 - Recuperación cuando desaparece la última página.
 
 Se ejecutan con `npm run test:unit` y `npm run test:components`.
-El contrato propuesto está en [README.md](README.md#supervisión-de-préstamos-us13-139).
-Estos casos verifican el frontend. La implementación de la API (#138) y la
-validación con servicios reales y E2E (#140) siguen pendientes.
+El contrato está en [README.md](README.md#supervisión-de-préstamos-us13-139).
+Estos casos verifican el frontend. La API se incorpora en `prestamos-service`
+en #138 con sus propias pruebas. La validación completa con servicios reales
+y E2E (#140) sigue pendiente.
 
 Validación local del 7 de diciembre de 2026: 158 pruebas Node y 26 pruebas
 Vitest superadas; lint y compilación de producción correctos. Revisión visual

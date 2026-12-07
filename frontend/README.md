@@ -209,7 +209,7 @@ consulta. Las peticiones anteriores se cancelan y sus respuestas se descartan.
 Se diferencian carga, error con reintento y lista vacía. Un 401 sigue el mecanismo
 común de caducidad de sesión.
 
-### Contrato propuesto para la API de #138 (pendiente de implementar)
+### Contrato de la API de #138
 
 El frontend envía `GET /api/prestamos` al Gateway con `page` (desde 0), `size`
 (20 en el panel) y `sort`. `estado` se omite para consultar todos; sus valores
@@ -243,8 +243,8 @@ La respuesta 200 sigue el formato paginado del catálogo:
 }
 ```
 
-`VENCIDO` representa un préstamo pendiente de devolución cuyo vencimiento ya
-pasó: lo calcula el servidor y no requiere añadir ese estado a la persistencia.
+`VENCIDO` representa un préstamo pendiente de devolución cuyo vencimiento se ha
+alcanzado: lo calcula el servidor y no requiere añadir ese estado a la persistencia.
 El filtro `ACTIVO` excluye los vencidos. Un préstamo devuelto siempre se presenta
 como `DEVUELTO`, con `fechaDevolucion`; en los demás casos esa fecha es null.
 Sin resultados se devuelve `content: []`, `totalElements: 0` y `totalPages: 0`.
@@ -255,12 +255,16 @@ o «Título no disponible» conservando el préstamo. Los filtros y totales se
 calculan en el servidor antes de paginar; el frontend no filtra una página de
 resultados como si fuera el conjunto completo.
 
-La API de supervisión todavía no existe en el servicio de Préstamos revisado.
-Esta tarea incorpora la llamada HTTP real y documenta el contrato que debe
-implementar #138; un 404/405 muestra indisponibilidad, sin datos ficticios.
-La autorización del endpoint corresponde a #138. La validación entre React,
-Gateway, Préstamos, Usuarios y Catálogo, incluida E2E, corresponde a #140 y
-queda pendiente. Las pruebas de esta tarea simulan las respuestas de la API.
+La API está implementada en `prestamos-service` (#138), con autorización para
+LIBRARIAN y ADMIN. La ruta existente del Gateway expone la consulta. Usuarios
+proporciona nombres y correos mediante una API interna protegida; Catálogo
+proporciona los títulos por su API interna existente. Si faltan datos remotos,
+la respuesta conserva las filas y añade `datosIncompletos: true`. Los préstamos
+cancelados quedan fuera de estas tres vistas: no son préstamos vigentes ni
+devoluciones. Los detalles están en [contrato-prestamos.md](../docs/contrato-prestamos.md#supervisión-de-préstamos-us13-138).
+La validación completa entre React, Gateway y los servicios, incluida E2E,
+corresponde a #140 y queda pendiente. Las pruebas del panel de #139 simulan
+las respuestas de la API.
 
 ## Desarrollo y pruebas
 
