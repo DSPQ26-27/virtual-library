@@ -97,6 +97,13 @@ public class UsuariosFalsos implements UsuariosClient {
         return ids.ids().stream().distinct().map(usuarios::get).filter(u -> u != null).toList();
     }
 
+    @Override
+    public List<UsuarioResumen> resumenes(IdsRequest ids) {
+        comprobarDisponible();
+        return ids.ids().stream().distinct().filter(usuarios::containsKey)
+            .map(id -> new UsuarioResumen(id, "EstadoUsuario " + id, "usuario" + id + "@example.com")).toList();
+    }
+
     private void comprobarDisponible() {
         llamadas.incrementAndGet();
         if (caido.get()) {

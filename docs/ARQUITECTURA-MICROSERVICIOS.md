@@ -224,7 +224,8 @@ El frontend sigue llamando a `/api/**` en el puerto 8080. Las rutas actuales se 
 | `/api/usuarios/**` (nuevo: US14 búsqueda, US17 administración) | Usuarios |
 | `/api/libros/**`, incluido `/api/libros/{id}/ejemplares/**` | Catálogo |
 | `/api/prestamos/**`, `/api/espera/**` | Préstamos |
-| `/api/admin/prestamos/**` (US13), `/api/admin/espera/**` (US14), `/api/admin/estadisticas/**` (US16), `/api/admin/configuracion-prestamos` (US18), `/api/avisos/**` (US15) | Préstamos |
+| `GET /api/prestamos` (US13: supervisión, solo LIBRARIAN y ADMIN; [contrato](contrato-prestamos.md#supervisión-de-préstamos-us13-138)) | Préstamos |
+| `/api/admin/espera/**` (US14), `/api/admin/estadisticas/**` (US16), `/api/admin/configuracion-prestamos` (US18), `/api/avisos/**` (US15) | Préstamos |
 | `/api/importaciones/**` | Importación |
 | `/api/health` | Gateway (agrega `/actuator/health` de cada servicio) |
 | `/internal/**` | **Bloqueado** en el Gateway (404) |

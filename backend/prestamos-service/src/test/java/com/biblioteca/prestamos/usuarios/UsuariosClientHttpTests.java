@@ -99,4 +99,29 @@ class UsuariosClientHttpTests {
             Duration.ofMillis(500), Duration.ofMillis(500), null));
         assertThrows(ServicioNoDisponibleException.class, () -> apagado.estado(1));
     }
+
+    @Test
+    void resumenesUsanApiInternaConTokenYUnLoteSinDuplicados() {
+        servidor.responder(p -> Respuesta.json("[{\"id\":1,\"nombre\":\"Ana\",\"email\":\"ana@example.com\"}]"));
+        var resumenes = usuarios.resumenes(List.of(1L, 2L, 1L));
+        assertEquals(new UsuarioResumen(1, "Ana", "ana@example.com"), resumenes.get(1L));
+        assertFalse(resumenes.containsKey(2L));
+        var peticion = servidor.recibidas().getFirst();
+        assertEquals("POST", peticion.metodo());
+        assertEquals("/internal/usuarios/resumen", peticion.ruta());
+        assertEquals("token-interno", peticion.token());
+        assertEquals("{\"ids\":[1,2]}", peticion.cuerpo());
+        assertTrue(usuarios.resumenes(List.of()).isEmpty());
+        assertEquals(1, servidor.recibidas().size());
+    }
+
+    @Test
+    void resumenesFallidosLentosOMalFormadosSeDegradanSinAfectarElEstado() {
+        for (Respuesta respuesta : new Respuesta[]{Respuesta.estado(503), Respuesta.estado(401),
+                Respuesta.lenta(1500), Respuesta.json("null"), Respuesta.json("[null]"),
+                Respuesta.json("[{\"id\":1,\"nombre\":\"\",\"email\":\"ana@example.com\"}]")}) {
+            servidor.responder(p -> respuesta);
+            assertTrue(usuarios.resumenes(List.of(1L)).isEmpty());
+        }
+    }
 }

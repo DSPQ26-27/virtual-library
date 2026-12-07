@@ -133,6 +133,21 @@ class GatewayRoutingTests {
     }
 
     @Test
+    void supervisionConservaFiltrosPaginacionOrdenYCookies() throws Exception {
+        String ruta = "/api/prestamos?estado=VENCIDO&page=2&size=20&sort=fechaPrestamo,desc";
+        var respuesta = cliente.send(HttpRequest.newBuilder(URI.create("http://localhost:" + puerto + ruta))
+            .header("Cookie", "BIBLIOTECA_TOKEN=personal").GET().build(), HttpResponse.BodyHandlers.ofString());
+        assertEquals(200, respuesta.statusCode());
+        var recibida = PRESTAMOS.recibidas().getFirst();
+        assertEquals("/api/prestamos", URI.create(recibida.ruta()).getPath());
+        assertEquals(URI.create(ruta).getQuery(), URI.create(recibida.ruta()).getQuery());
+        assertEquals("GET", recibida.metodo());
+        assertEquals("BIBLIOTECA_TOKEN=personal", recibida.cabecera("Cookie"));
+        assertTrue(USUARIOS.recibidas().isEmpty());
+        assertTrue(CATALOGO.recibidas().isEmpty());
+    }
+
+    @Test
     void sinDestinoPorDefectoUnaRutaDesconocidaDaUn404DelGateway() throws Exception {
         for (String ruta : new String[]{"/api/authors", "/api/admin/usuarios", "/api", "/api/"}) {
             HttpResponse<String> respuesta = get(ruta);

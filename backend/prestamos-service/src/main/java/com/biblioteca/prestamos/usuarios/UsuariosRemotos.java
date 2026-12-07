@@ -10,6 +10,8 @@ import java.util.stream.Collectors;
 import com.biblioteca.comun.http.FalloTransitorio;
 import org.springframework.resilience.annotation.Retryable;
 import org.springframework.stereotype.Component;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestClientException;
 
@@ -22,11 +24,14 @@ import org.springframework.web.client.RestClientException;
  * {@code coordinacion_prestamos}, así que repite una vez los fallos transitorios
  * ({@link FalloTransitorio}). {@link #estados} se llama con el bloqueo tomado (FIFO de la devolución) y
  * no se repite nunca: su espera máxima es la del cliente (1 s de conexión + 2 s de lectura).
+ * La consulta descriptiva {@link #resumenes} de US13 se degrada sin nombres/correos si falla;
+ * no se utiliza para autorizar préstamos ni decidir elegibilidad.
  */
 @Component
 public class UsuariosRemotos {
 
     static final String SERVICIO = "usuarios";
+    private static final Logger LOG = LoggerFactory.getLogger(UsuariosRemotos.class);
 
     private final UsuariosClient cliente;
 
@@ -62,6 +67,28 @@ public class UsuariosRemotos {
             return estados.stream().collect(Collectors.toMap(EstadoUsuario::id, Function.identity(), (a, b) -> a));
         } catch (RestClientException | IllegalStateException ex) {
             throw new ServicioNoDisponibleException(SERVICIO, ex);
+        }
+    }
+
+    /**
+     * US13: datos descriptivos por lotes, fuera de una transacción. Si Usuarios falla, se conservan
+     * los préstamos sin nombres/correos. No altera la política de fallo cerrado de estado/estados.
+     */
+    public Map<Long, UsuarioResumen> resumenes(Collection<Long> ids) {
+        if (ids.isEmpty()) return Map.of();
+        var solicitados = new LinkedHashSet<>(ids);
+        try {
+            List<UsuarioResumen> respuesta = requerido(cliente.resumenes(new IdsRequest(List.copyOf(solicitados))));
+            if (respuesta.stream().anyMatch(usuario -> usuario == null || usuario.id() <= 0 ||
+                    usuario.nombre() == null || usuario.nombre().isBlank() ||
+                    usuario.email() == null || usuario.email().isBlank())) {
+                throw new IllegalStateException("Respuesta de resúmenes de Usuarios no válida.");
+            }
+            return respuesta.stream().filter(usuario -> solicitados.contains(usuario.id()))
+                .collect(Collectors.toMap(UsuarioResumen::id, Function.identity(), (a, b) -> a));
+        } catch (RestClientException | IllegalStateException ex) {
+            LOG.warn("Usuarios no responde; se devuelven los préstamos sin datos personales.");
+            return Map.of();
         }
     }
 

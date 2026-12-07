@@ -61,6 +61,10 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.GET, "/api/prestamos/mios")
                     .hasRole("STUDENT")
 
+                // US13: la consulta general de préstamos se reserva al personal.
+                .requestMatchers(HttpMethod.GET, "/api/prestamos")
+                    .hasAnyRole("LIBRARIAN", "ADMIN")
+
                 // Lista de espera: solo estudiantes de la sesión autenticada.
                 .requestMatchers("/api/espera", "/api/espera/**")
                     .hasRole("STUDENT")

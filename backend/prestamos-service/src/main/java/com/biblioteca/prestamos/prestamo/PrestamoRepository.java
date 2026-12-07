@@ -4,12 +4,40 @@ import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 import jakarta.persistence.LockModeType;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 public interface PrestamoRepository extends JpaRepository<Prestamo, Long> {
+
+    /** US13: filtra y pagina en SQL; no carga entidades ni consulta tablas de otros servicios. */
+    @Query(value = """
+        SELECT new com.biblioteca.prestamos.prestamo.PrestamoSupervisadoResponse$Fila(
+            p.id, p.usuarioId, e.libroId, e.ejemplarId, e.codigo,
+            p.fechaPrestamo, p.fechaVencimiento, p.fechaDevolucion, p.estado)
+        FROM Prestamo p JOIN p.ejemplar e
+        WHERE p.estado <> com.biblioteca.prestamos.prestamo.EstadoPrestamo.CANCELADO
+          AND (:estado IS NULL
+            OR (:estado = 'ACTIVO' AND p.estado = com.biblioteca.prestamos.prestamo.EstadoPrestamo.ACTIVO
+                AND p.fechaVencimiento > :ahora)
+            OR (:estado = 'VENCIDO' AND p.estado = com.biblioteca.prestamos.prestamo.EstadoPrestamo.ACTIVO
+                AND p.fechaVencimiento <= :ahora)
+            OR (:estado = 'DEVUELTO' AND p.estado = com.biblioteca.prestamos.prestamo.EstadoPrestamo.DEVUELTO))
+        """, countQuery = """
+        SELECT COUNT(p) FROM Prestamo p
+        WHERE p.estado <> com.biblioteca.prestamos.prestamo.EstadoPrestamo.CANCELADO
+          AND (:estado IS NULL
+            OR (:estado = 'ACTIVO' AND p.estado = com.biblioteca.prestamos.prestamo.EstadoPrestamo.ACTIVO
+                AND p.fechaVencimiento > :ahora)
+            OR (:estado = 'VENCIDO' AND p.estado = com.biblioteca.prestamos.prestamo.EstadoPrestamo.ACTIVO
+                AND p.fechaVencimiento <= :ahora)
+            OR (:estado = 'DEVUELTO' AND p.estado = com.biblioteca.prestamos.prestamo.EstadoPrestamo.DEVUELTO))
+        """)
+    Page<PrestamoSupervisadoResponse.Fila> supervisar(@Param("estado") String estado,
+        @Param("ahora") LocalDateTime ahora, Pageable pageable);
 
     /** Préstamos de un usuario en una sola consulta; los títulos se piden después a Catálogo. */
     @Query("""

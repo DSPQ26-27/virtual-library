@@ -141,6 +141,136 @@ escenarios posibles.
 Modelo de datos en [modelo-prestamos.md](modelo-prestamos.md) y validación en
 [validacion-prestamos.md](validacion-prestamos.md).
 
+## Supervisión de préstamos (US13, #138)
+
+Implementada en el microservicio `prestamos-service`. El Gateway ya enruta
+`GET /api/prestamos` hacia él; no hay implementación en un monolito.
+La interfaz React de #139 consume este contrato en `/admin/prestamos`.
+
+### Seguridad y consulta
+
+- Requiere la cookie de autenticación emitida por Usuarios. Sin autenticación:
+  401. Solo LIBRARIAN y ADMIN: cualquier otro rol, incluido STUDENT, recibe 403.
+- Es una lectura GET y no necesita CSRF. Las rutas de estudiante, como
+  `/api/prestamos/mios`, mantienen sus permisos y comportamiento.
+- `estado` es opcional: omitirlo consulta todos los préstamos vigentes y
+  devueltos; valores válidos: `ACTIVO`, `VENCIDO`, `DEVUELTO`.
+- `ACTIVO`: pendiente de devolución y con vencimiento posterior al instante de
+  consulta. `VENCIDO`: pendiente de devolución y con vencimiento anterior o
+  igual a ese instante. `DEVUELTO`: préstamo cerrado con fecha de devolución,
+  independientemente de si se devolvió tarde.
+- `VENCIDO` es un estado calculado para la respuesta: en persistencia sigue
+  siendo ACTIVO. Los CANCELADO quedan fuera de las tres vistas, incluido el
+  listado sin filtro; no se presentan como préstamos activos ni devoluciones.
+- `page`: entero desde 0, por defecto 0. `size`: de 1 a 100, por defecto 20.
+- `sort`: `fechaPrestamo,asc`, `fechaPrestamo,desc`, `fechaDevolucion,asc` o
+  `fechaDevolucion,desc`. Por defecto `fechaPrestamo,desc`. Se añade siempre
+  `id,asc` para desempatar. El historial de React utiliza fechaDevolucion.
+- Los filtros se aplican en SQL antes de contar y paginar. Se usa el mismo
+  instante para filtrar y clasificar la página. La consulta no toma el bloqueo
+  global de coordinación ni cambia préstamos, circulación o outbox.
+
+Ejemplo:
+
+```text
+GET /api/prestamos?estado=VENCIDO&page=0&size=20&sort=fechaPrestamo,desc
+```
+
+Respuesta 200:
+
+```json
+{
+  "content": [{
+    "id": 12,
+    "usuarioId": 5,
+    "estudianteNombre": "Ana García",
+    "estudianteEmail": "ana@example.com",
+    "libroId": 1,
+    "titulo": "Don Quijote de la Mancha",
+    "ejemplarId": 3,
+    "ejemplarCodigo": "EJ-0003",
+    "fechaPrestamo": "2026-11-01T10:00:00",
+    "fechaVencimiento": "2026-12-01T10:00:00",
+    "fechaDevolucion": null,
+    "estado": "VENCIDO"
+  }],
+  "page": 0,
+  "size": 20,
+  "totalElements": 1,
+  "totalPages": 1,
+  "datosIncompletos": false
+}
+```
+
+En DEVUELTO, `fechaDevolucion` contiene la fecha; en los demás casos es null.
+Una copia antigua sin código se identifica por `#` seguido de su id.
+Sin coincidencias se responde 200 con `content: []`, `totalElements: 0` y
+`totalPages: 0`. Una página fuera de rango también tiene `content: []`, pero
+conserva los totales reales para que el panel pueda volver a la última página.
+
+Un estado desconocido, paginación inválida, desplazamiento superior al admitido
+por JPA u orden no permitido devuelve 400 ProblemDetail, con
+`codigo: FILTROS_NO_VALIDOS` y `message`. No se admiten campos arbitrarios
+para ordenar.
+
+### Datos de Usuarios y Catálogo
+
+Tras terminar la transacción local de lectura, Préstamos hace una consulta por
+lotes a cada servicio, solo con los ids de la página y sin duplicados:
+
+- Usuarios: `POST /internal/usuarios/resumen`, cuerpo `{"ids":[5,8]}`;
+  devuelve `[{"id":5,"nombre":"Ana García","email":"ana@example.com"}]`.
+  Su validación acepta hasta 1000 ids; los desconocidos se omiten, se eliminan
+  duplicados y se ordena por id. Incluye cuentas inactivas para identificar el
+  historial; no incluye contraseñas, hashes ni roles.
+- Catálogo: `POST /internal/libros/resumen`, API existente para obtener títulos,
+  incluidos los de libros retirados.
+
+Ambas llamadas envían `X-Internal-Token`, con timeouts existentes de 1 s de
+conexión y 2 s de lectura. El Gateway bloquea `/internal/**` desde fuera.
+La API de estado de Usuarios utilizada para prestar y asignar FIFO se mantiene
+separada, con su política de fallo cerrado.
+
+Para supervisión, si falla un servicio remoto o falta un registro, se conserva
+el préstamo, su estado, sus fechas y los totales; nombre/correo o título son
+null y `datosIncompletos` es true. No se repiten estas lecturas descriptivas.
+Una página vacía no provoca llamadas a Usuarios ni Catálogo. El frontend
+utiliza los textos de sustitución documentados en su README.
+
+### OpenAPI y alcance de las pruebas
+
+Swagger muestra el grupo **Supervisión de préstamos**, los cuatro parámetros,
+la página de respuesta y los errores 400/401/403. Es accesible a través del
+Gateway en `/swagger-ui/index.html` y `/v3/api-docs`.
+
+Las pruebas de #138 incluyen reglas del servicio, SQL y permisos con H2
+aislado, contrato HTTP del cliente de Usuarios, proveedor de la nueva API
+interna y encaminamiento del Gateway con destinos simulados. La validación
+completa del panel con todos los servicios reales y la prueba E2E corresponden
+a #140.
+
+Validación local del 7 de diciembre de 2026, ejecutada desde `backend`:
+
+```powershell
+mvn --batch-mode --no-transfer-progress -pl prestamos-service,usuarios-service,gateway -am verify
+```
+
+Resultado: BUILD SUCCESS, 274 pruebas, cero fallos, cero errores y ninguna
+omitida en esta ejecución. JaCoCo supera el mínimo del 80 % de líneas en todos
+los módulos comprobados:
+
+| Módulo | Pruebas | Cobertura de líneas |
+|---|---:|---:|
+| comun-seguridad | 27 | 97,00 % |
+| gateway | 19 | 87,91 % |
+| usuarios-service | 38 | 97,54 % |
+| prestamos-service | 190 | 98,02 % |
+
+Los informes se generan en `backend/<modulo>/target/surefire-reports/` y
+`backend/<modulo>/target/site/jacoco/`. No se ejecutó la suite PostgreSQL de
+Testcontainers porque Docker estaba detenido. Estos resultados corresponden
+a H2 y a las pruebas HTTP indicadas; no acreditan el recorrido E2E de #140.
+
 ## Renovación de préstamos (US09)
 
 `POST /api/prestamos/{id}/renovacion` renueva un préstamo propio y devuelve

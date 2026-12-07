@@ -51,4 +51,14 @@ public class UsuariosInternosController {
             .sorted(Comparator.comparingLong(EstadoUsuario::id))
             .toList();
     }
+
+    /** US13: nombres y correos del lote solicitado, incluidos usuarios inactivos para conservar el historial. */
+    @PostMapping("/resumen")
+    @Transactional(readOnly = true)
+    public List<UsuarioResumen> resumenes(@Valid @RequestBody IdsRequest peticion) {
+        var ids = new LinkedHashSet<>(peticion.ids());
+        if (ids.isEmpty()) return List.of();
+        return usuarios.findAllById(ids).stream().map(UsuarioResumen::de)
+            .sorted(Comparator.comparingLong(UsuarioResumen::id)).toList();
+    }
 }

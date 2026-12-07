@@ -18,4 +18,8 @@ public interface UsuariosClient {
     /** Estados de varios usuarios en una sola llamada; los ids desconocidos no aparecen. */
     @PostExchange("/estado")
     List<EstadoUsuario> estados(@RequestBody IdsRequest ids);
+
+    /** Nombres y correos para supervisión; los ids desconocidos no aparecen. */
+    @PostExchange("/resumen")
+    List<UsuarioResumen> resumenes(@RequestBody IdsRequest ids);
 }
