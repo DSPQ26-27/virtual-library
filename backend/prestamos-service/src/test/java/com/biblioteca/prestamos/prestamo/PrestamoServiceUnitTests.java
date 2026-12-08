@@ -3,6 +3,8 @@ package com.biblioteca.prestamos.prestamo;
 import com.biblioteca.prestamos.catalogo.CatalogoRemoto;
 import com.biblioteca.prestamos.catalogo.LibroNoEncontradoException;
 import com.biblioteca.prestamos.catalogo.LibroResumen;
+import com.biblioteca.prestamos.configuracion.ConfiguracionPrestamos;
+import com.biblioteca.prestamos.configuracion.ConfiguracionPrestamosService;
 import com.biblioteca.prestamos.espera.EstadoSolicitudEspera;
 import com.biblioteca.prestamos.espera.SolicitudEspera;
 import com.biblioteca.prestamos.espera.SolicitudEsperaRepository;
@@ -40,6 +42,7 @@ class PrestamoServiceUnitTests {
     @Mock SolicitudEsperaRepository solicitudes;
     @Mock EjemplarCirculacionRepository circulacion;
     @Mock OutboxEjemplares outbox;
+    @Mock ConfiguracionPrestamosService configuracion;
     TransaccionesSinBaseDeDatos transacciones;
     PrestamoService servicio;
 
@@ -50,7 +53,10 @@ class PrestamoServiceUnitTests {
     @BeforeEach
     void prepararEntidades() {
         transacciones = new TransaccionesSinBaseDeDatos();
-        servicio = new PrestamoService(prestamos, usuarios, catalogo, solicitudes, transacciones, circulacion, outbox);
+        servicio = new PrestamoService(prestamos, usuarios, catalogo, solicitudes, transacciones, circulacion, outbox,
+            configuracion);
+        // Configuración inicial (30 días, 5 préstamos, 2 renovaciones); algunas pruebas la cambian (US18)
+        lenient().when(configuracion.vigente()).thenReturn(new ConfiguracionPrestamos(30, 5, 2));
         estudiante = new EstadoUsuario(USUARIO_ID, true, "STUDENT");
         copia = new EjemplarCirculacion(EJEMPLAR_ID, LIBRO_ID);
         copia.setCodigo("EJ-1");
@@ -114,6 +120,51 @@ class PrestamoServiceUnitTests {
         assertThrows(LimitePrestamosException.class, () -> servicio.prestar(USUARIO_ID, LIBRO_ID));
         verify(prestamos, never()).saveAndFlush(any());
         assertEquals(EjemplarCirculacion.DISPONIBLE, copia.getEstado());
+    }
+
+    // --- Reglas configurables (US18) ---
+
+    @Test
+    void elVencimientoUsaLaDuracionConfigurada() {
+        when(configuracion.vigente()).thenReturn(new ConfiguracionPrestamos(14, 5, 2));
+        when(usuarios.estado(USUARIO_ID)).thenReturn(Optional.of(estudiante));
+        when(circulacion.existsByLibroId(LIBRO_ID)).thenReturn(true);
+        when(circulacion.findLibres(LIBRO_ID)).thenReturn(List.of(copia));
+        when(prestamos.saveAndFlush(any(Prestamo.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(catalogo.titulos(List.of(LIBRO_ID))).thenReturn(titulo("Libro"));
+
+        PrestamoResponse respuesta = servicio.prestar(USUARIO_ID, LIBRO_ID);
+
+        assertEquals(respuesta.fechaPrestamo().plusDays(14), respuesta.fechaVencimiento());
+    }
+
+    @Test
+    void elLimiteDePrestamosActivosEsElConfigurado() {
+        when(configuracion.vigente()).thenReturn(new ConfiguracionPrestamos(30, 2, 2));
+        when(usuarios.estado(USUARIO_ID)).thenReturn(Optional.of(estudiante));
+        when(prestamos.countByUsuarioIdAndEstado(USUARIO_ID, EstadoPrestamo.ACTIVO)).thenReturn(2L);
+
+        LimitePrestamosException error = assertThrows(LimitePrestamosException.class,
+            () -> servicio.prestar(USUARIO_ID, LIBRO_ID));
+        assertEquals("Has alcanzado el límite de 2 préstamos activos.", error.getMessage());
+        verify(prestamos, never()).saveAndFlush(any());
+        assertEquals(EjemplarCirculacion.DISPONIBLE, copia.getEstado());
+    }
+
+    @Test
+    void conUnLimiteMayorSePermiteElSextoPrestamo() {
+        when(configuracion.vigente()).thenReturn(new ConfiguracionPrestamos(30, 8, 2));
+        when(usuarios.estado(USUARIO_ID)).thenReturn(Optional.of(estudiante));
+        when(prestamos.countByUsuarioIdAndEstado(USUARIO_ID, EstadoPrestamo.ACTIVO)).thenReturn(5L);
+        when(circulacion.existsByLibroId(LIBRO_ID)).thenReturn(true);
+        when(circulacion.findLibres(LIBRO_ID)).thenReturn(List.of(copia));
+        when(prestamos.saveAndFlush(any(Prestamo.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(catalogo.titulos(List.of(LIBRO_ID))).thenReturn(titulo("Libro"));
+
+        PrestamoResponse respuesta = servicio.prestar(USUARIO_ID, LIBRO_ID);
+
+        assertEquals(EstadoPrestamo.ACTIVO, respuesta.estado());
+        verify(prestamos).saveAndFlush(any(Prestamo.class));
     }
 
     @Test

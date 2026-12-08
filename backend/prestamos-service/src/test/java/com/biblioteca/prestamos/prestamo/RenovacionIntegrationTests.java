@@ -257,7 +257,8 @@ class RenovacionIntegrationTests {
     }
 
     @ParameterizedTest
-    @ValueSource(ints = {-1, 3})
+    // Máximo configurable de renovaciones: 0 a 10 (migración V4, US18)
+    @ValueSource(ints = {-1, 11})
     void laBaseDeDatosImpideContadoresFueraDelLimite(int numero) {
         Datos d = crear();
         assertThrows(DataIntegrityViolationException.class,

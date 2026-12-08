@@ -3,6 +3,8 @@ package com.biblioteca.prestamos.prestamo;
 import com.biblioteca.prestamos.catalogo.CatalogoRemoto;
 import com.biblioteca.prestamos.catalogo.LibroNoEncontradoException;
 import com.biblioteca.prestamos.catalogo.LibroResumen;
+import com.biblioteca.prestamos.configuracion.ConfiguracionPrestamos;
+import com.biblioteca.prestamos.configuracion.ConfiguracionPrestamosService;
 import com.biblioteca.prestamos.espera.EstadoSolicitudEspera;
 import com.biblioteca.prestamos.espera.SolicitudEsperaRepository;
 import com.biblioteca.prestamos.usuarios.EstadoUsuario;
@@ -31,12 +33,12 @@ import org.springframework.transaction.support.TransactionTemplate;
  *   <li>Catálogo: el título para la respuesta (si no responde, sale sin título) y, solo cuando el libro no
  *       tiene ninguna copia en circulación, si existe (404) o no tiene ejemplares (409).</li>
  * </ul>
+ *
+ * <p>Las reglas (duración, máximo de préstamos activos y de renovaciones) son las de la configuración
+ * vigente (US18): cada operación las lee una vez, dentro de la transacción y con el bloqueo tomado.
  */
 @Service
 public class PrestamoService {
-
-    /** Máximo de préstamos activos por estudiante (US07). */
-    public static final int MAX_PRESTAMOS_ACTIVOS = 5;
 
     private final PrestamoRepository prestamos;
     private final UsuariosRemotos usuarios;
@@ -44,17 +46,20 @@ public class PrestamoService {
     private final SolicitudEsperaRepository solicitudesEspera;
     private final EjemplarCirculacionRepository circulacion;
     private final OutboxEjemplares outbox;
+    private final ConfiguracionPrestamosService configuracion;
     private final TransactionTemplate transaccion;
 
     public PrestamoService(PrestamoRepository prestamos, UsuariosRemotos usuarios, CatalogoRemoto catalogo,
             SolicitudEsperaRepository solicitudesEspera, PlatformTransactionManager transacciones,
-            EjemplarCirculacionRepository circulacion, OutboxEjemplares outbox) {
+            EjemplarCirculacionRepository circulacion, OutboxEjemplares outbox,
+            ConfiguracionPrestamosService configuracion) {
         this.prestamos = prestamos;
         this.usuarios = usuarios;
         this.catalogo = catalogo;
         this.solicitudesEspera = solicitudesEspera;
         this.circulacion = circulacion;
         this.outbox = outbox;
+        this.configuracion = configuracion;
         this.transaccion = new TransactionTemplate(transacciones);
     }
 
@@ -93,13 +98,14 @@ public class PrestamoService {
     private Prestamo prestarEnTransaccion(long usuarioId, long libroId) {
         // El bloqueo global ejecuta de una en una todas las operaciones de préstamos y espera
         solicitudesEspera.bloquearOperaciones();
+        ConfiguracionPrestamos reglas = configuracion.vigente();
 
-        // 2. Reglas del estudiante
+        // 2. Reglas del estudiante (máximo de préstamos activos de la configuración vigente)
         if (prestamos.tienePrestamosVencidos(usuarioId)) {
             throw new PrestamosVencidosException();
         }
-        if (prestamos.countByUsuarioIdAndEstado(usuarioId, EstadoPrestamo.ACTIVO) >= MAX_PRESTAMOS_ACTIVOS) {
-            throw new LimitePrestamosException();
+        if (prestamos.countByUsuarioIdAndEstado(usuarioId, EstadoPrestamo.ACTIVO) >= reglas.getMaxPrestamosActivos()) {
+            throw new LimitePrestamosException(reglas.getMaxPrestamosActivos());
         }
 
         // 3. El libro debe tener copias en circulación y no estar retirado
@@ -111,7 +117,7 @@ public class PrestamoService {
             .orElseThrow(SinEjemplaresDisponiblesException::new);
 
         // 5. Préstamo, copia PRESTADO y aviso en el outbox, en la misma transacción
-        Prestamo prestamo = registrarPrestamo(copia, usuarioId);
+        Prestamo prestamo = registrarPrestamo(copia, usuarioId, reglas.getDiasPrestamo());
         outbox.registrar(copia);
         return prestamo;
     }
@@ -150,6 +156,7 @@ public class PrestamoService {
         solicitudesEspera.bloquearOperaciones();
         Prestamo prestamo = prestamos.findPropioParaActualizar(prestamoId, usuarioId)
             .orElseThrow(PrestamoNoEncontradoException::new);
+        ConfiguracionPrestamos reglas = configuracion.vigente();
 
         if (!prestamo.isActivo() || prestamo.getFechaDevolucion() != null) {
             throw new RenovacionRechazadaException("PRESTAMO_NO_ACTIVO", "Solo puedes renovar préstamos activos.");
@@ -157,8 +164,8 @@ public class PrestamoService {
         if (!prestamo.getFechaVencimiento().isAfter(LocalDateTime.now())) {
             throw new RenovacionRechazadaException("PRESTAMO_VENCIDO", "No puedes renovar un préstamo vencido.");
         }
-        if (prestamo.getNumeroRenovaciones() >= Prestamo.MAX_RENOVACIONES) {
-            throw new RenovacionRechazadaException("LIMITE_RENOVACIONES", "Has alcanzado el límite de 2 renovaciones.");
+        if (prestamo.getNumeroRenovaciones() >= reglas.getMaxRenovaciones()) {
+            throw new RenovacionRechazadaException("LIMITE_RENOVACIONES", limiteRenovaciones(reglas.getMaxRenovaciones()));
         }
         if (!estudiante.activo() || prestamos.tienePrestamosVencidos(usuarioId)) {
             throw new RenovacionRechazadaException("ESTUDIANTE_BLOQUEADO", "No puedes renovar mientras estés bloqueado.");
@@ -170,7 +177,7 @@ public class PrestamoService {
                 "Hay solicitudes pendientes para este libro y no quedan ejemplares libres.");
         }
 
-        prestamo.renovar();
+        prestamo.renovar(reglas.getDiasPrestamo());
         return new RenovacionResponse(prestamo.getId(), prestamo.getEstado(),
             prestamo.getNumeroRenovaciones(), prestamo.getFechaVencimiento());
     }
@@ -188,32 +195,39 @@ public class PrestamoService {
         // Si falla, la excepción revierte también la devolución: mejor 503 que romper el orden FIFO.
         Map<Long, EstadoUsuario> estados = usuarios.estados(
                 cola.stream().map(solicitud -> solicitud.getUsuarioId()).toList());
+        ConfiguracionPrestamos reglas = configuracion.vigente();
 
         for (var solicitud : cola) {
-            if (!esElegible(estados.get(solicitud.getUsuarioId()))) continue;
+            if (!esElegible(estados.get(solicitud.getUsuarioId()), reglas.getMaxPrestamosActivos())) continue;
 
-            registrarPrestamo(copia, solicitud.getUsuarioId());
+            registrarPrestamo(copia, solicitud.getUsuarioId(), reglas.getDiasPrestamo());
             solicitud.asignar();
             return;
         }
     }
 
-    /** Préstamo de 30 días sobre una copia prestable; el índice V10 es la red de seguridad. */
-    private Prestamo registrarPrestamo(EjemplarCirculacion copia, long usuarioId) {
+    /** Préstamo con la duración vigente sobre una copia prestable; el índice V10 es la red de seguridad. */
+    private Prestamo registrarPrestamo(EjemplarCirculacion copia, long usuarioId, int diasPrestamo) {
         copia.prestar();
         try {
-            return prestamos.saveAndFlush(new Prestamo(copia, usuarioId));
+            return prestamos.saveAndFlush(new Prestamo(copia, usuarioId, diasPrestamo));
         } catch (DataIntegrityViolationException ex) {
             throw new SinEjemplaresDisponiblesException();
         }
     }
 
-    /** Estudiante activo (según Usuarios), sin préstamos vencidos y por debajo del límite de 5. */
-    private boolean esElegible(EstadoUsuario estudiante) {
+    /** Estudiante activo (según Usuarios), sin préstamos vencidos y por debajo del máximo vigente. */
+    private boolean esElegible(EstadoUsuario estudiante, int maxPrestamosActivos) {
         return estudiante != null && estudiante.esEstudianteActivo()
                 && !prestamos.tienePrestamosVencidos(estudiante.id())
                 && prestamos.countByUsuarioIdAndEstado(estudiante.id(), EstadoPrestamo.ACTIVO)
-                    < MAX_PRESTAMOS_ACTIVOS;
+                    < maxPrestamosActivos;
+    }
+
+    /** Texto del rechazo por renovaciones según el máximo vigente (0 = no se permite renovar). */
+    static String limiteRenovaciones(int maximo) {
+        if (maximo == 0) return "Las renovaciones no están permitidas.";
+        return "Has alcanzado el límite de " + maximo + (maximo == 1 ? " renovación." : " renovaciones.");
     }
 
     /** El libro no tiene ninguna copia en circulación (revierte la transacción; se aclara con Catálogo). */

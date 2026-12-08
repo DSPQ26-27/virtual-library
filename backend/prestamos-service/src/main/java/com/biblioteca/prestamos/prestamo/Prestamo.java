@@ -23,9 +23,8 @@ import org.hibernate.type.SqlTypes;
 @Table(name = "prestamos")
 public class Prestamo {
 
-    /** Días que dura un préstamo (US07). */
-    public static final int DIAS_PRESTAMO = 30;
-    public static final int MAX_RENOVACIONES = 2;
+    /** Duración de la configuración inicial (US07). El servicio usa la configuración vigente (US18). */
+    public static final int DIAS_PRESTAMO_INICIAL = 30;
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -58,11 +57,20 @@ public class Prestamo {
 
     protected Prestamo() {}
 
+    /**
+     * Préstamo con la duración inicial de 30 días. Solo para pruebas y datos de ejemplo:
+     * PrestamoService usa siempre la duración de la configuración vigente.
+     */
     public Prestamo(EjemplarCirculacion ejemplar, long usuarioId) {
+        this(ejemplar, usuarioId, DIAS_PRESTAMO_INICIAL);
+    }
+
+    /** Préstamo que vence a los {@code diasPrestamo} días; la fecha queda guardada aunque cambie la configuración. */
+    public Prestamo(EjemplarCirculacion ejemplar, long usuarioId, int diasPrestamo) {
         this.ejemplar = ejemplar;
         this.usuarioId = usuarioId;
         this.fechaPrestamo = LocalDateTime.now();
-        this.fechaVencimiento = fechaPrestamo.plusDays(DIAS_PRESTAMO);
+        this.fechaVencimiento = fechaPrestamo.plusDays(diasPrestamo);
         this.estado = EstadoPrestamo.ACTIVO;
     }
 
@@ -76,9 +84,12 @@ public class Prestamo {
     public EstadoPrestamo getEstado() { return estado; }
     public boolean isActivo() { return estado == EstadoPrestamo.ACTIVO; }
 
-    /** El servicio comprueba las condiciones antes de renovar, dentro de la transacción. */
-    public void renovar() {
-        fechaVencimiento = fechaVencimiento.plusDays(DIAS_PRESTAMO);
+    /**
+     * Amplía el vencimiento con la duración vigente ({@code diasPrestamo}). El servicio comprueba las
+     * condiciones antes de renovar, dentro de la transacción.
+     */
+    public void renovar(int diasPrestamo) {
+        fechaVencimiento = fechaVencimiento.plusDays(diasPrestamo);
         numeroRenovaciones++;
     }
 
