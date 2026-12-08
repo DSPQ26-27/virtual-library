@@ -1,6 +1,8 @@
 package com.biblioteca.prestamos.prestamo;
 
 import com.biblioteca.prestamos.catalogo.CatalogoRemoto;
+import com.biblioteca.prestamos.configuracion.ConfiguracionPrestamos;
+import com.biblioteca.prestamos.configuracion.ConfiguracionPrestamosService;
 import com.biblioteca.prestamos.espera.EstadoSolicitudEspera;
 import com.biblioteca.prestamos.espera.SolicitudEsperaRepository;
 import com.biblioteca.prestamos.usuarios.EstadoUsuario;
@@ -33,6 +35,7 @@ class RenovacionServiceUnitTests {
     @Mock SolicitudEsperaRepository solicitudes;
     @Mock EjemplarCirculacionRepository circulacion;
     @Mock OutboxEjemplares outbox;
+    @Mock ConfiguracionPrestamosService configuracion;
     PrestamoService servicio;
 
     private EstadoUsuario estudiante;
@@ -41,7 +44,9 @@ class RenovacionServiceUnitTests {
     @BeforeEach
     void preparar() {
         servicio = new PrestamoService(prestamos, usuarios, catalogo, solicitudes,
-            new TransaccionesSinBaseDeDatos(), circulacion, outbox);
+            new TransaccionesSinBaseDeDatos(), circulacion, outbox, configuracion);
+        // Configuración inicial (30 días, 5 préstamos, 2 renovaciones); algunas pruebas la cambian (US18)
+        lenient().when(configuracion.vigente()).thenReturn(new ConfiguracionPrestamos(30, 5, 2));
         estudiante = new EstadoUsuario(USUARIO_ID, true, "STUDENT");
         prestamo = new Prestamo(new EjemplarCirculacion(4L, LIBRO_ID), estudiante.id());
         ReflectionTestUtils.setField(prestamo, "id", PRESTAMO_ID);
@@ -59,7 +64,7 @@ class RenovacionServiceUnitTests {
 
     @Test
     void segundaRenovacionSumaTreintaDiasAlUltimoVencimiento() {
-        prestamo.renovar();
+        prestamo.renovar(30);
         LocalDateTime anterior = prestamo.getFechaVencimiento();
         prepararPrestamoPropio();
         RenovacionResponse resultado = servicio.renovar(USUARIO_ID, PRESTAMO_ID);
@@ -68,10 +73,49 @@ class RenovacionServiceUnitTests {
 
     @Test
     void rechazaTerceraRenovacionSinModificarElPrestamo() {
-        prestamo.renovar();
-        prestamo.renovar();
+        prestamo.renovar(30);
+        prestamo.renovar(30);
         prepararPrestamoPropio();
-        comprobarRechazo("LIMITE_RENOVACIONES");
+        RenovacionRechazadaException error = comprobarRechazo("LIMITE_RENOVACIONES");
+        assertEquals("Has alcanzado el límite de 2 renovaciones.", error.getMessage());
+    }
+
+    // --- Reglas configurables (US18) ---
+
+    @Test
+    void laRenovacionAmpliaConLaDuracionConfigurada() {
+        when(configuracion.vigente()).thenReturn(new ConfiguracionPrestamos(14, 5, 2));
+        prepararPrestamoPropio();
+        RenovacionResponse resultado = servicio.renovar(USUARIO_ID, PRESTAMO_ID);
+        comprobarRenovacion(resultado, VENCIMIENTO_FUTURO.plusDays(14), 1);
+    }
+
+    @Test
+    void conUnaRenovacionConfiguradaLaSegundaSeRechaza() {
+        when(configuracion.vigente()).thenReturn(new ConfiguracionPrestamos(30, 5, 1));
+        prestamo.renovar(30);
+        prepararPrestamoPropio();
+        RenovacionRechazadaException error = comprobarRechazo("LIMITE_RENOVACIONES");
+        assertEquals("Has alcanzado el límite de 1 renovación.", error.getMessage());
+    }
+
+    @Test
+    void conCeroRenovacionesConfiguradasNoSePuedeRenovar() {
+        when(configuracion.vigente()).thenReturn(new ConfiguracionPrestamos(30, 5, 0));
+        prepararPrestamoPropio();
+        RenovacionRechazadaException error = comprobarRechazo("LIMITE_RENOVACIONES");
+        assertEquals("Las renovaciones no están permitidas.", error.getMessage());
+    }
+
+    @Test
+    void conMasRenovacionesConfiguradasSePermiteLaTercera() {
+        when(configuracion.vigente()).thenReturn(new ConfiguracionPrestamos(30, 5, 4));
+        prestamo.renovar(30);
+        prestamo.renovar(30);
+        LocalDateTime anterior = prestamo.getFechaVencimiento();
+        prepararPrestamoPropio();
+        RenovacionResponse resultado = servicio.renovar(USUARIO_ID, PRESTAMO_ID);
+        comprobarRenovacion(resultado, anterior.plusDays(30), 3);
     }
 
     @Test
@@ -177,7 +221,7 @@ class RenovacionServiceUnitTests {
         assertEquals(fecha, prestamo.getFechaVencimiento());
     }
 
-    private void comprobarRechazo(String codigo) {
+    private RenovacionRechazadaException comprobarRechazo(String codigo) {
         LocalDateTime fecha = prestamo.getFechaVencimiento();
         int contador = prestamo.getNumeroRenovaciones();
         EstadoPrestamo estado = prestamo.getEstado();
@@ -186,6 +230,7 @@ class RenovacionServiceUnitTests {
             () -> servicio.renovar(USUARIO_ID, PRESTAMO_ID));
         assertEquals(codigo, error.getCodigo());
         comprobarSinCambios(fecha, contador, estado, devolucion);
+        return error;
     }
 
     private void comprobarNoEncontrado(long usuarioId) {
