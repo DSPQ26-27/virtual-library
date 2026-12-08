@@ -6,6 +6,7 @@ import EjemplaresPage from "../features/catalogo/components/EjemplaresPage.jsx";
 import LibroPage from "../features/catalogo/components/LibroPage.jsx";
 import RutaProtegida from "../features/usuarios/components/RutaProtegida.jsx";
 import RegisterForm from "../features/usuarios/components/RegisterForm.jsx";
+import AdministracionUsuariosPage from "../features/usuarios/components/AdministracionUsuariosPage.jsx";
 import BookForm from "../features/catalogo/components/BookForm.jsx";
 import MisPrestamosPage from "../features/prestamos/components/MisPrestamosPage.jsx";
 import MisReservasPage from "../features/prestamos/components/MisReservasPage.jsx";
@@ -49,6 +50,7 @@ function App() {
         <Route path="/admin/libros/nuevo" element={<RutaProtegida rol="personal"><BookForm /></RutaProtegida>} />
         <Route path="/admin/libros/:id/editar" element={<RutaProtegida rol="personal"><BookForm /></RutaProtegida>} />
         <Route path="/admin/prestamos" element={<RutaProtegida rol="supervision"><SupervisionPrestamosPage /></RutaProtegida>} />
+        <Route path="/admin/usuarios" element={<RutaProtegida rol="administrador"><AdministracionUsuariosPage /></RutaProtegida>} />
 
         <Route
           path="*"
