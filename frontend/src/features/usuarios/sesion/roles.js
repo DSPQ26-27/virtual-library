@@ -19,6 +19,11 @@ export function canManageUsers(user) {
   return Array.isArray(user?.roles) && user.roles.includes("ADMIN");
 }
 
+/** US18: la configuración de las reglas de préstamo está reservada a administradores. */
+export function canConfigureLoans(user) {
+  return Array.isArray(user?.roles) && user.roles.includes("ADMIN");
+}
+
 /** true si el usuario es estudiante: solo ellos pueden pedir préstamos (US07). */
 export function isStudent(user) {
   return Array.isArray(user?.roles) && user.roles.includes("STUDENT");

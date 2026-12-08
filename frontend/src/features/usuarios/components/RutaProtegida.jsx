@@ -1,6 +1,6 @@
 import { Link, Navigate } from "react-router";
 import { useAuth } from "../sesion/AuthContext.js";
-import { canManageCatalog, canManageUsers, canSuperviseLoans, isStudent } from "../sesion/roles.js";
+import { canConfigureLoans, canManageCatalog, canManageUsers, canSuperviseLoans, isStudent } from "../sesion/roles.js";
 import { PanelMensaje } from "../../../shared/ui/pagina.jsx";
 
 /** Qué exige cada tipo de ruta y qué se explica si el usuario no lo cumple. */
@@ -8,6 +8,10 @@ const PERMISOS = {
   administrador: {
     permitido: canManageUsers,
     mensaje: "Solo administradores pueden gestionar las cuentas de usuarios.",
+  },
+  configuracion: {
+    permitido: canConfigureLoans,
+    mensaje: "Solo administradores pueden configurar las reglas de préstamo.",
   },
   personal: {
     permitido: canManageCatalog,
@@ -25,7 +29,7 @@ const PERMISOS = {
 
 /**
  * Ruta que exige sesión iniciada y, opcionalmente, un rol: "personal" (bibliotecario o
- * administrador, #52), "supervision" (US13), "administrador" (US17) o "estudiante". Sin sesión lleva al login.
+ * administrador, #52), "supervision" (US13), "administrador" (US17), "configuracion" (US18) o "estudiante". Sin sesión lleva al login.
  */
 export default function RutaProtegida({ rol, children }) {
   const { user, status } = useAuth();
