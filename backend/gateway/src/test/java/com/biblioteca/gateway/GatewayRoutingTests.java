@@ -110,7 +110,7 @@ class GatewayRoutingTests {
     @Test
     void prefijosParecidosNoSeConfunden() throws Exception {
         for (String ruta : new String[]{"/api/librosx", "/api/materiasx", "/api/importacionesx", "/api/prestamosx",
-                "/api/esperax"}) {
+                "/api/esperax", "/api/adminx", "/api/admin/configuracion-prestamosx"}) {
             assertEquals(404, get(ruta).statusCode(), ruta);
         }
         assertTrue(CATALOGO.recibidas().isEmpty());
@@ -121,7 +121,8 @@ class GatewayRoutingTests {
     @Test
     void prestamosEsperaYOpenApiVanAlServicioDePrestamos() throws Exception {
         for (String ruta : new String[]{"/api/prestamos/mios", "/api/prestamos", "/api/espera/mias", "/api/espera",
-                "/v3/api-docs", "/v3/api-docs/swagger-config", "/swagger-ui/index.html", "/swagger-ui.html"}) {
+                "/api/admin/configuracion-prestamos", "/v3/api-docs", "/v3/api-docs/swagger-config",
+                "/swagger-ui/index.html", "/swagger-ui.html"}) {
             HttpResponse<String> respuesta = get(ruta);
             assertEquals(200, respuesta.statusCode(), ruta);
             assertTrue(respuesta.body().contains("\"servicio\":\"prestamos\""), ruta);

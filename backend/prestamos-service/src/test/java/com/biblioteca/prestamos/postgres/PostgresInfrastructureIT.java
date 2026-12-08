@@ -33,16 +33,17 @@ class PostgresInfrastructureIT {
         assertTrue(entityManagerFactory.isOpen());
         assertEquals(0, flyway.info().pending().length);
         assertTrue(flyway.validateWithResult().validationSuccessful);
-        // Historial propio y consolidado en el esquema "prestamos" (#106): V1 tablas, V2 índice parcial.
-        assertEquals(List.of("1", "2"), jdbc.queryForList(
+        // Historial propio y consolidado en el esquema "prestamos" (#106): V1 tablas, V2 índice parcial,
+        // V3 configuración de préstamos (US18).
+        assertEquals(List.of("1", "2", "3"), jdbc.queryForList(
             "SELECT version FROM prestamos.flyway_schema_history WHERE success AND version IS NOT NULL ORDER BY installed_rank", String.class));
         assertEquals("prestamos", jdbc.queryForObject("SELECT current_schema()", String.class));
     }
 
     @Test
     void elEsquemaSoloTieneLasTablasDelServicio() {
-        assertEquals(List.of("coordinacion_prestamos", "ejemplares_circulacion", "flyway_schema_history",
-                "outbox_ejemplares", "prestamos", "solicitudes_espera"),
+        assertEquals(List.of("configuracion_prestamos", "coordinacion_prestamos", "ejemplares_circulacion",
+                "flyway_schema_history", "outbox_ejemplares", "prestamos", "solicitudes_espera"),
             jdbc.queryForList("""
                 SELECT table_name FROM information_schema.tables WHERE table_schema = 'prestamos' ORDER BY table_name
                 """, String.class));
