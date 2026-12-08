@@ -7,7 +7,7 @@ const ROLES = { usuarios: 'usuarios_user', catalogo: 'catalogo_user', prestamos:
 const literal = texto => `'${String(texto).replaceAll("'", "''")}'`;
 
 /** Solo modifica el contenedor temporal creado y etiquetado por run-isolated.mjs. */
-function sql(esquema, consulta) {
+export function sql(esquema, consulta) {
   const id = process.env.E2E_CONTAINER_ID;
   const etiquetaEsperada = process.env.E2E_CONTAINER_LABEL;
   assert.match(id || '', /^[a-f0-9]{64}$/);
