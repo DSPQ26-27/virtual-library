@@ -14,6 +14,11 @@ export function canSuperviseLoans(user) {
   return isStaff(user);
 }
 
+/** US17: la administración de cuentas está reservada a administradores. */
+export function canManageUsers(user) {
+  return Array.isArray(user?.roles) && user.roles.includes("ADMIN");
+}
+
 /** true si el usuario es estudiante: solo ellos pueden pedir préstamos (US07). */
 export function isStudent(user) {
   return Array.isArray(user?.roles) && user.roles.includes("STUDENT");

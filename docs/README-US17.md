@@ -1,9 +1,9 @@
-# US17 — Administración de usuarios (API)
+# US17 — Administración de usuarios
 
-Primera tarea de US17, implementada en `backend/usuarios-service`. Reutiliza
-`Usuario`, la autenticación JWT y la configuración común de Spring Security.
-No modifica el monolito ni requiere migraciones. React y la validación E2E
-corresponden a las siguientes tareas.
+API (#151) en `backend/usuarios-service` e interfaz React (#152) en
+`frontend/src/features/usuarios`. Reutilizan la entidad `Usuario`, la autenticación
+y el cliente HTTP común. La validación E2E de la tercera tarea (#153) queda pendiente.
+No se modifica el monolito ni se requieren migraciones.
 
 ## Endpoints
 
@@ -83,9 +83,41 @@ mvn --batch-mode --no-transfer-progress -pl usuarios-service -am verify
 `AdministracionUsuariosServiceTests` cubre reglas, normalización, límites y
 protección propia. `AdministracionUsuariosIntegrationTests` usa Spring, H2 y
 cookies JWT/CSRF reales para comprobar persistencia, búsqueda, permisos, login,
-errores y el documento OpenAPI. La integración con React y la prueba E2E quedan
-para la tercera tarea de US17.
+errores y el documento OpenAPI. La validación completa entre servicios y la prueba
+E2E quedan para la tercera tarea de US17.
 
 Verificación realizada: 24 tests nuevos (13 unitarios y 11 de integración y
 seguridad); 89 tests correctos en total entre Usuarios y Seguridad común.
 `verify` finaliza correctamente con un 97,99 % de cobertura de líneas en Usuarios.
+
+## Interfaz React (#152)
+
+La sección «Administración de usuarios» está en `/admin/usuarios`. Solo ADMIN ve
+el enlace y puede entrar; sin sesión se redirige al login. Reutiliza `RutaProtegida`,
+los formularios, botones, avisos y el diseño responsive de la aplicación.
+
+- Lista nombre, correo, rol y estado de cada cuenta, con búsqueda y paginación.
+- Cambiar un selector no envía datos: se confirma con «Guardar rol».
+- Activar y desactivar exigen confirmación; «Cancelar» no envía ninguna petición.
+- Los controles de la cuenta propia están bloqueados y muestran el motivo.
+- Las escrituras utilizan el JWT y CSRF del cliente común. Tras guardar se vuelve
+  a consultar la API; los errores no se presentan como cambios correctos.
+- Se muestran carga, errores con reintento, listas vacías y confirmaciones de éxito.
+  Las consultas obsoletas se cancelan y las escrituras simultáneas se bloquean.
+
+Desde `frontend`:
+
+```powershell
+npm run test:unit
+npm run test:components
+npm run lint
+npm run build
+```
+
+Se añaden 9 tests del cliente y los permisos y 16 tests de componentes para la
+pantalla. Estas pruebas usan respuestas simuladas; la E2E con los servicios reales
+corresponde a #153.
+
+Verificación de frontend: 170 tests de Node y 42 de componentes correctos, lint y
+compilación correctos. Revisión en Chromium con API simulada a 1280, 390 y 320 px,
+incluidos nombres largos y confirmaciones, sin desbordamiento horizontal.
