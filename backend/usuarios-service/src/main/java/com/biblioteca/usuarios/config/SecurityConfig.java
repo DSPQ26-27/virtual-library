@@ -43,6 +43,7 @@ public class SecurityConfig {
                     .permitAll()
                 // API interna: solo otros servicios con X-Internal-Token (InternalTokenFilter).
                 .requestMatchers("/internal/**").hasRole(InternalTokenFilter.ROL)
+                .requestMatchers("/api/usuarios/admin", "/api/usuarios/admin/**").hasRole("ADMIN")
                 .anyRequest().hasAnyRole("STUDENT", "LIBRARIAN", "ADMIN"))
 
             .formLogin(AbstractHttpConfigurer::disable)
