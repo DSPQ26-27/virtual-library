@@ -3,7 +3,7 @@
 API de estadísticas en `backend/prestamos-service`, paquete `estadistica`, y vista
 React en `frontend/src/features/prestamos`. Reutiliza el repositorio de préstamos,
 la seguridad JWT, el cliente de Catálogo y el cliente HTTP común del Gateway.
-La validación completa de la historia corresponde a la tercera tarea.
+La tercera tarea valida el flujo completo y mide sus tiempos con el catálogo de 100.000 libros.
 
 ## Endpoints
 
@@ -136,11 +136,108 @@ npm run build
   capturas de móvil y escritorio en `frontend/test-results/browser/`.
 
 El navegador usa Chromium de Playwright (`npx playwright install chromium` si no
-está instalado). La prueba con React, Gateway y servicios reales queda para la
-tercera tarea; este recorrido de navegador utiliza respuestas simuladas.
+está instalado). Este recorrido de navegador utiliza respuestas simuladas; la
+validación con servicios reales se describe a continuación.
 
 Verificación de la tarea 2 del 9 de diciembre de 2026: 21 pruebas nuevas (8 del
 cliente HTTP, 12 de componentes React y 1 de navegador). Pasan las 193 pruebas
 unitarias, 75 de componentes y 5 escenarios de navegador, sin fallos ni omisiones.
 También pasan lint y build. Las capturas confirman el diseño responsive en móvil
-y escritorio. La revisión e integración de estos cambios mediante PR quedan pendientes.
+y escritorio. La interfaz se integró mediante el PR #180.
+
+## Validación con catálogo completo (tarea 3/3)
+
+Desde `frontend`, con Java 21 (incluido `jar`), Maven, Docker y Chromium disponibles:
+
+```powershell
+# Toda la batería E2E, incluidas las comprobaciones anteriores de US13, US15 y US17.
+npm run test:e2e
+
+# Solo las seis pruebas de estadísticas, en un entorno temporal nuevo.
+npm run test:e2e -- estadisticas.spec.js
+```
+
+`e2e/specs/estadisticas.spec.js` utiliza React, Vite, Gateway, Usuarios, Catálogo,
+Préstamos y PostgreSQL 17.11 reales. El ejecutor existente crea el contenedor y
+puertos temporales. Antes de cargar datos, el helper comprueba su id, etiqueta,
+nombre de base y rol mediante `sql` del entorno E2E.
+
+Se extraen los tres CSV de `catalogo/catalogo_100k.zip`, versionado en el repositorio:
+libros, materias y relaciones. Se reutilizan las validaciones y la importación de
+`scripts/importar_catalogo_100k.sql`, adaptando `COPY` a `\copy` para ejecutar con el
+rol propio de Catálogo. Se verifican las 100.000 entradas del CSV, se conservan los
+libros preexistentes y se registra el volumen total real junto con el SHA-256 del
+ZIP. El total incluye también los libros de ejemplo y las fixtures de otros E2E.
+El administrador del contenedor E2E concede `TEMPORARY` al rol de Catálogo solo
+durante la carga y lo revoca al terminar, también si falla la preparación.
+Las tablas temporales se indexan y analizan antes de validar sus relaciones;
+la preparación masiva dispone de su propio plazo, separado de los umbrales HTTP.
+
+Se añaden 100.000 registros de préstamo distribuidos entre 1.010 libros importados:
+2 pendientes dentro de plazo, 1 vencido, 1 cancelado y 99.996 devueltos. Los
+contadores esperados suman los registros anteriores, comprobados en SQL, y los
+incrementos conocidos de la fixture. El primer libro tiene 13.999 préstamos no
+cancelados; los dos últimos del top diez empatan a 5.000 y se ordenan por id. Se
+usan varios ejemplares del mismo libro y renovaciones para comprobar la agrupación.
+
+Los seis casos automatizados verifican:
+
+- Administrador y bibliotecario reciben los resultados conocidos por API y los ven
+  en React, con títulos reales y orden estable.
+- Un estudiante recibe HTTP 403 en ambos endpoints y no puede acceder a la vista;
+  una sesión anónima recibe HTTP 401 y se redirige al acceso.
+- Un corte del enlace TCP con Catálogo provoca HTTP 503 en su API. Estadísticas
+  conserva los recuentos, devuelve títulos `null` con `datosIncompletos=true` y la
+  vista muestra el aviso. Al restablecer el enlace recupera los títulos.
+- Un préstamo y su devolución por las APIs reales actualizan el resumen. El ranking
+  aumenta con el préstamo y conserva ese registro tras devolverlo.
+- Se miden ambos endpoints y la actualización de React con todo el catálogo cargado;
+  además se comprueba el diseño en 320, 768 y 1280 px con capturas reales.
+
+### Método y umbrales de tiempo
+
+Se usan cinco peticiones de calentamiento y treinta muestras medidas por endpoint,
+secuenciales, con un usuario. Se comprueba también el contenido de cada respuesta.
+Los tiempos abarcan el recorrido HTTP por Vite, Gateway y Préstamos, más la consulta
+a Catálogo en el ranking. Se registran media, p50, p95 y máximo; los percentiles se
+calculan por rango más próximo y tienen tres pruebas unitarias específicas.
+
+Se adopta para esta comprobación un p95 menor de 2.000 ms por endpoint y un máximo
+menor de 5.000 ms. La actualización de la vista, desde pulsar «Actualizar» hasta que
+ambas consultas terminan y el botón vuelve a estar disponible, se mide diez veces
+y debe tener p95 menor de 3.000 ms. Estas condiciones están en el test y provocan
+un fallo si se incumplen. Los resultados describen esta máquina, este volumen y
+una concurrencia de uno.
+
+El informe `estadisticas-100k.json` queda adjunto al resultado de Playwright en
+`frontend/test-results/e2e/` e incluye las muestras, volumen real, hash del catálogo,
+entorno y umbrales. El informe HTML está en `frontend/playwright-report/e2e/`.
+Las fixtures de préstamos y ejemplares se eliminan al terminar su suite; el catálogo
+importado permanece para los siguientes E2E hasta que el ejecutor elimina el
+contenedor completo. Los CSV extraídos y todos los servidores temporales se limpian.
+
+### Resultados del 9 de diciembre de 2026
+
+Medición final a las 16:45 CET: catálogo de **100.037 libros** (100.000 del CSV y
+37 de ejemplo/pruebas), 86.665 materias y 446.341 relaciones. Préstamos: 100.000
+registros de la fixture y 8 de las operaciones/recorridos, **100.008 en total**.
+Entorno: Windows 10.0.26300, Intel Core i3-1315U, 8 CPU lógicas, 15,7 GiB de RAM,
+Node 26.13.0, Java 21 y PostgreSQL 17.11, con concurrencia de un usuario.
+
+| Operación | Muestras | Media (ms) | p50 (ms) | p95 (ms) | Máximo (ms) |
+|---|---:|---:|---:|---:|---:|
+| Resumen | 30 | 10,71 | 10,64 | 12,37 | 12,75 |
+| Libros más prestados | 30 | 31,97 | 31,49 | 34,61 | 35,76 |
+| Actualización de React | 10 | 114,09 | 78,64 | 432,32 | 432,32 |
+
+Se cumplen los umbrales definidos. El ZIP utilizado tiene SHA-256
+`073ca31a246d9b4f2f6980dd2dcf63bc97c9c6916e056e202f59b66ebecf28ca`.
+Las mediciones proceden de una ejecución completa sin interrupciones durante la
+ventana medida; se descartó una ejecución anterior afectada por una pausa del entorno.
+
+Se añaden 9 pruebas: 3 unitarias de medición y 6 E2E con servicios reales. Pasan
+las 196 unitarias del frontend, 75 de componentes, 5 escenarios con API simulada
+y los **32 E2E reales**, sin fallos ni omisiones. También pasan lint y build.
+Los datos conocidos, permisos, caída/recuperación de Catálogo y actualización tras
+préstamo/devolución quedan verificados. La revisión e integración mediante PR
+siguen pendientes antes de dar la historia por Done.

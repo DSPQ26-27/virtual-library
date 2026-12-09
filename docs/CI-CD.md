@@ -27,7 +27,7 @@ flowchart LR
 ## Comprobaciones
 
 - **Backend** compila y ejecuta las pruebas habituales de JUnit y Mockito y las
-  pruebas de integración H2 con `mvn test`. JaCoCo genera informes de cobertura.
+  pruebas de integración H2 con `mvn verify`. JaCoCo comprueba la cobertura.
 - **PostgreSQL** comprueba Docker y ejecuta las clases `*Postgres*IT` mediante
   Testcontainers y PostgreSQL 17. Es una base temporal propia; no usa la base
   de desarrollo. JaCoCo se omite en este job para mantener separado el informe H2.
@@ -45,13 +45,36 @@ jobs independientes pueden ejecutarse en paralelo. La publicación de informes
 se intenta también ante fallos; si la herramienta no llegó a crear archivos,
 puede no haber informe para descargar.
 
+## Descargas de Maven Central
+
+En la [ejecución #52](https://github.com/DSPQ26-27/virtual-library/actions/runs/48312030593/job/148331434366),
+el job de Catálogo se detuvo al descargar `maven-jar-plugin:3.4.2`: Maven Central
+respondió HTTP 429 (`Too Many Requests`). Falló la resolución de un plugin en
+`comun-seguridad`, antes de ejecutar Catálogo, por lo que tampoco se generaron
+sus informes de pruebas ni cobertura.
+
+La matriz de backend ejecuta como máximo dos módulos a la vez. Su `MAVEN_OPTS`
+limita a dos los hilos del conector y del recolector de POM, y configura hasta
+cinco reintentos HTTP ante 429, 502, 503 o 504. La espera comienza en diez segundos,
+crece hasta un máximo de sesenta y respeta `Retry-After` dentro de ese límite.
+Son opciones del [Maven Artifact Resolver](https://maven.apache.org/resolver/configuration.html).
+Las pruebas y los controles JaCoCo siguen ejecutándose con `verify`; un fallo
+funcional o de cobertura hace fallar el job.
+
+Comprobación local del 9 de diciembre de 2026: con esta configuración, la misma orden de CI
+`mvn --batch-mode --no-transfer-progress -pl catalogo-service -am verify` pasa con
+115 pruebas de Catálogo y 27 de seguridad común. Cobertura de líneas en Catálogo:
+97,79 %. Un repositorio HTTP local confirma la recuperación después de dos 429,
+el fallo tras seis peticiones ante un 429 persistente y el fallo inmediato ante
+un 403. La ejecución remota de la corrección se comprobará al subir la rama.
+
 ## Consultar resultados y artefactos
 
 En GitHub, abrir **Actions**, seleccionar **CI - Biblioteca Virtual** y entrar
 en la ejecución deseada. Cada job muestra sus pasos y registros. En
 **Artifacts**, cuando se hayan generado, se pueden descargar:
 
-- `backend-informes`: informe JaCoCo HTML/XML/CSV y resultados de Surefire.
+- `backend-informes-<módulo>`: informe JaCoCo HTML/XML/CSV y resultados de Surefire.
 - `postgres-informes`: resultados de las pruebas PostgreSQL.
 - `playwright-informes`: informe HTML E2E y capturas o trazas de fallos.
 - `backend-jar` y `frontend-dist`: archivos de entrega, únicamente en `main`
@@ -59,7 +82,8 @@ en la ejecución deseada. Cada job muestra sus pasos y registros. En
 
 Los archivos se generan en cada ejecución de GitHub: los resultados locales
 anteriores no demuestran que el workflow haya funcionado en el runner remoto.
-No se han establecido mínimos de cobertura ni reglas de protección de rama.
+El mínimo de cobertura de líneas es del 80 % por módulo. Las reglas de protección
+de rama se configuran aparte en GitHub.
 
 ## Rendimiento y siguiente paso de despliegue
 
