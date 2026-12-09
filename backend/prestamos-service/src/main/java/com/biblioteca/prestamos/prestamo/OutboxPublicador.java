@@ -9,7 +9,6 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.PageRequest;
-import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -45,7 +44,6 @@ public class OutboxPublicador {
     }
 
     /** Programado (ver PublicacionOutboxConfig); también se puede llamar directamente en las pruebas. */
-    @Scheduled(fixedDelayString = "${outbox.intervalo:3s}", initialDelayString = "${outbox.retraso-inicial:5s}")
     public void publicarProgramado() {
         int enviados;
         do {

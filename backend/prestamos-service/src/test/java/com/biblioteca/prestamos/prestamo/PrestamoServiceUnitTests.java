@@ -1,5 +1,6 @@
 package com.biblioteca.prestamos.prestamo;
 
+import com.biblioteca.prestamos.aviso.AvisoService;
 import com.biblioteca.prestamos.catalogo.CatalogoRemoto;
 import com.biblioteca.prestamos.catalogo.LibroNoEncontradoException;
 import com.biblioteca.prestamos.catalogo.LibroResumen;
@@ -43,6 +44,7 @@ class PrestamoServiceUnitTests {
     @Mock EjemplarCirculacionRepository circulacion;
     @Mock OutboxEjemplares outbox;
     @Mock ConfiguracionPrestamosService configuracion;
+    @Mock AvisoService avisos;
     TransaccionesSinBaseDeDatos transacciones;
     PrestamoService servicio;
 
@@ -54,7 +56,7 @@ class PrestamoServiceUnitTests {
     void prepararEntidades() {
         transacciones = new TransaccionesSinBaseDeDatos();
         servicio = new PrestamoService(prestamos, usuarios, catalogo, solicitudes, transacciones, circulacion, outbox,
-            configuracion);
+            configuracion, avisos);
         // Configuración inicial (30 días, 5 préstamos, 2 renovaciones); algunas pruebas la cambian (US18)
         lenient().when(configuracion.vigente()).thenReturn(new ConfiguracionPrestamos(30, 5, 2));
         estudiante = new EstadoUsuario(USUARIO_ID, true, "STUDENT");
