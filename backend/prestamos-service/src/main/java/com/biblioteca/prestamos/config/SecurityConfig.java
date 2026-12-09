@@ -53,6 +53,10 @@ public class SecurityConfig {
 
                 // /api/libros/** es ahora del servicio de Catálogo (el Gateway lo enruta allí)
 
+                // US16: las estadísticas de la biblioteca se reservan al personal.
+                .requestMatchers("/api/prestamos/estadisticas", "/api/prestamos/estadisticas/**")
+                    .hasAnyRole("LIBRARIAN", "ADMIN")
+
                 // Pedir, devolver y renovar préstamos: solo estudiantes
                 .requestMatchers(HttpMethod.POST, "/api/prestamos", "/api/prestamos/{id}/devolucion",
                     "/api/prestamos/{id}/renovacion")

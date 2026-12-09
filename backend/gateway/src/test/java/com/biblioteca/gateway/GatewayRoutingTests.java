@@ -90,6 +90,20 @@ class GatewayRoutingTests {
     }
 
     @Test
+    void estadisticasVanAPrestamosConservandoLaSesion() throws Exception {
+        for (String ruta : new String[]{"/api/prestamos/estadisticas/resumen", "/api/prestamos/estadisticas/libros-mas-prestados"}) {
+            var respuesta = cliente.send(HttpRequest.newBuilder(URI.create("http://localhost:" + puerto + ruta))
+                .header("Cookie", "BIBLIOTECA_TOKEN=token-prueba").GET().build(), HttpResponse.BodyHandlers.ofString());
+            assertEquals(200, respuesta.statusCode());
+            assertTrue(respuesta.body().contains("\"servicio\":\"prestamos\""));
+            assertEquals(ruta, PRESTAMOS.recibidas().getLast().ruta());
+            assertEquals("BIBLIOTECA_TOKEN=token-prueba", PRESTAMOS.recibidas().getLast().cabecera("Cookie"));
+        }
+        assertEquals(2, PRESTAMOS.recibidas().size());
+        assertTrue(CATALOGO.recibidas().isEmpty()); assertTrue(USUARIOS.recibidas().isEmpty());
+    }
+
+    @Test
     void importacionesVanAlServicioDeImportacion() throws Exception {
         for (String ruta : new String[]{"/api/importaciones", "/api/importaciones/3"}) {
             HttpResponse<String> respuesta = get(ruta);
