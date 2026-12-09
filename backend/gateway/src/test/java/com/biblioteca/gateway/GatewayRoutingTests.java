@@ -110,7 +110,7 @@ class GatewayRoutingTests {
     @Test
     void prefijosParecidosNoSeConfunden() throws Exception {
         for (String ruta : new String[]{"/api/librosx", "/api/materiasx", "/api/importacionesx", "/api/prestamosx",
-                "/api/esperax", "/api/adminx", "/api/admin/configuracion-prestamosx"}) {
+                "/api/esperax", "/api/avisosx", "/api/adminx", "/api/admin/configuracion-prestamosx"}) {
             assertEquals(404, get(ruta).statusCode(), ruta);
         }
         assertTrue(CATALOGO.recibidas().isEmpty());
@@ -121,7 +121,7 @@ class GatewayRoutingTests {
     @Test
     void prestamosEsperaYOpenApiVanAlServicioDePrestamos() throws Exception {
         for (String ruta : new String[]{"/api/prestamos/mios", "/api/prestamos", "/api/espera/mias", "/api/espera",
-                "/api/admin/configuracion-prestamos", "/v3/api-docs", "/v3/api-docs/swagger-config",
+                "/api/avisos", "/api/admin/configuracion-prestamos", "/v3/api-docs", "/v3/api-docs/swagger-config",
                 "/swagger-ui/index.html", "/swagger-ui.html"}) {
             HttpResponse<String> respuesta = get(ruta);
             assertEquals(200, respuesta.statusCode(), ruta);
@@ -146,6 +146,22 @@ class GatewayRoutingTests {
         assertEquals("BIBLIOTECA_TOKEN=personal", recibida.cabecera("Cookie"));
         assertTrue(USUARIOS.recibidas().isEmpty());
         assertTrue(CATALOGO.recibidas().isEmpty());
+    }
+
+    @Test
+    void marcarAvisosReenviaPatchCookiesYCsrfAlServicioDePrestamos() throws Exception {
+        for (String ruta : new String[]{"/api/avisos/7/leido", "/api/avisos/leidos"}) {
+            var respuesta = cliente.send(HttpRequest.newBuilder(URI.create("http://localhost:" + puerto + ruta))
+                .header("Cookie", "BIBLIOTECA_TOKEN=estudiante; XSRF-TOKEN=csrf")
+                .header("X-CSRF-TOKEN", "csrf-enmascarado")
+                .method("PATCH", HttpRequest.BodyPublishers.noBody()).build(), HttpResponse.BodyHandlers.ofString());
+            assertEquals(200, respuesta.statusCode());
+            var recibida = PRESTAMOS.recibidas().getLast();
+            assertEquals(ruta, recibida.ruta()); assertEquals("PATCH", recibida.metodo());
+            assertEquals("BIBLIOTECA_TOKEN=estudiante; XSRF-TOKEN=csrf", recibida.cabecera("Cookie"));
+            assertEquals("csrf-enmascarado", recibida.cabecera("X-CSRF-TOKEN"));
+        }
+        assertTrue(USUARIOS.recibidas().isEmpty()); assertTrue(CATALOGO.recibidas().isEmpty());
     }
 
     @Test

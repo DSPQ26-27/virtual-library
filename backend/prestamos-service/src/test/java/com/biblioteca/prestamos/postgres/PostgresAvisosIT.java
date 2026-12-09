@@ -12,6 +12,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 import static org.junit.jupiter.api.Assertions.*;
 
 @PostgresIntegrationTest
@@ -52,5 +53,19 @@ class PostgresAvisosIT {
         } finally {
             pool.shutdownNow(); assertTrue(pool.awaitTermination(15, TimeUnit.SECONDS)); datos.borrar(libro);
         }
+    }
+
+    @Test @Transactional
+    void consultarYMarcarLeidosSoloAfectaAlDestinatarioEnPostgres() {
+        long libro = datos.libro("Lectura de avisos", UUID.randomUUID().toString(), UUID.randomUUID().toString()).id();
+        long ana = usuarios.estudiante().id(), luis = usuarios.estudiante().id();
+        servicio.prestar(ana, libro); servicio.prestar(luis, libro);
+        assertEquals(1, generacion.listar(ana).size());
+        Aviso ajeno = generacion.listar(luis).getFirst();
+        generacion.marcarTodosLeidos(ana); generacion.marcarTodosLeidos(ana);
+        assertTrue(generacion.listar(ana).getFirst().isLeido());
+        assertFalse(generacion.listar(luis).getFirst().isLeido());
+        assertEquals(404, assertThrows(ResponseStatusException.class,
+            () -> generacion.marcarLeido(ana, ajeno.getId())).getStatusCode().value());
     }
 }

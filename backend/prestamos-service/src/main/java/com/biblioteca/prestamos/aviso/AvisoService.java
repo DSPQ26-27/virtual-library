@@ -5,9 +5,12 @@ import com.biblioteca.prestamos.prestamo.Prestamo;
 import com.biblioteca.prestamos.prestamo.PrestamoRepository;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
+import java.util.List;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 
 @Service
 public class AvisoService {
@@ -18,6 +21,23 @@ public class AvisoService {
 
     public AvisoService(AvisoRepository avisos, PrestamoRepository prestamos, SolicitudEsperaRepository coordinacion) {
         this.avisos = avisos; this.prestamos = prestamos; this.coordinacion = coordinacion;
+    }
+
+    @Transactional(readOnly = true)
+    public List<Aviso> listar(long destinatarioId) {
+        return avisos.findByDestinatarioIdOrderByFechaDescIdDesc(destinatarioId);
+    }
+
+    @Transactional
+    public void marcarLeido(long destinatarioId, long id) {
+        avisos.findByIdAndDestinatarioId(id, destinatarioId)
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "El aviso no existe."))
+            .marcarLeido();
+    }
+
+    @Transactional
+    public void marcarTodosLeidos(long destinatarioId) {
+        avisos.marcarTodosLeidos(destinatarioId);
     }
 
     /** El aviso se confirma o revierte junto con la operación que lo origina. */

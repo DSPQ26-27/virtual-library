@@ -1,14 +1,52 @@
-# US15 — Persistencia y generación de avisos (#145)
+# US15 — Avisos internos
 
-Primera de las tres tareas: implementada en `backend/prestamos-service`, paquete
-`aviso`. La consulta por API y la interfaz React quedan para las siguientes tareas.
+Modelo y generación (#145) y API de consulta/lectura (#146), implementados en
+`backend/prestamos-service`, paquete `aviso`. React y la validación completa quedan
+para la tercera tarea.
 
 ## Modelo y generación
 
 `Aviso` guarda id, destinatario, préstamo, tipo, mensaje, fecha, estado de lectura
 y clave del evento. El destinatario es un id de Usuarios, sin FK entre servicios.
-Los avisos nuevos son no leídos. `marcarLeido()` cambia el estado del modelo;
-todavía no se expone por HTTP.
+Los avisos nuevos son no leídos. La API permite consultar los propios y marcarlos
+como leídos, como se describe a continuación.
+
+## API de consulta y lectura (#146)
+
+Todas las rutas requieren el rol STUDENT y se exponen a través del Gateway.
+La identidad se obtiene del principal autenticado con la cookie `BIBLIOTECA_TOKEN`.
+No se acepta un destinatario para consultar ni modificar otra cuenta; los
+parámetros o cuerpos adicionales no sustituyen la identidad de la sesión.
+
+| Método y ruta | Resultado |
+|---|---|
+| `GET /api/avisos` | HTTP 200: lista de avisos propios, leídos y no leídos, por fecha descendente y después id descendente. Sin resultados: `[]`. |
+| `PATCH /api/avisos/{id}/leido` | HTTP 204 sin cuerpo: marca un aviso propio como leído. |
+| `PATCH /api/avisos/leidos` | HTTP 204 sin cuerpo: marca todos los avisos propios como leídos. |
+
+Los PATCH no necesitan cuerpo. Ambos requieren la cookie `XSRF-TOKEN` y el token
+devuelto por `GET /api/auth/csrf` en la cabecera `X-CSRF-TOKEN`. Son idempotentes:
+repetirlos no cambia la fecha ni el mensaje; marcar todos también es correcto
+cuando no hay avisos pendientes. El cambio masivo se filtra por destinatario en SQL.
+
+Ejemplo de respuesta del GET:
+
+```json
+[{"id":7,"prestamoId":12,"tipo":"PRESTAMO_REALIZADO","mensaje":"Préstamo registrado del ejemplar «EJ-1». Vence el 09/01/2027.","fecha":"2026-12-10T10:00:00","leido":false}]
+```
+
+El DTO no expone el destinatario ni la clave interna del evento. Errores:
+
+- HTTP 401: falta una sesión válida.
+- HTTP 403: otro rol o CSRF ausente/inválido.
+- HTTP 404, `AVISO_NO_ENCONTRADO`: aviso ajeno o inexistente, con el mismo mensaje
+  «El aviso no existe.» en ambos casos.
+- HTTP 400, `DATOS_NO_VALIDOS`: identificador no numérico.
+
+Los errores utilizan `ProblemDetail`, con `codigo` y `message`. OpenAPI y Swagger
+documentan las operaciones y la cabecera CSRF: `http://localhost:8080/v3/api-docs`
+y `http://localhost:8080/swagger-ui/index.html` (o directamente en Préstamos, 8083).
+La API reutiliza la migración V5; esta tarea no añade tablas.
 
 | Tipo | Cuándo se genera |
 |---|---|
@@ -76,7 +114,26 @@ dos casos de planificación en `PlanificadoresTests` y dos pruebas PostgreSQL en
 lectura persistente, renovaciones, rollback, planificación independiente y dos
 revisiones simultáneas. Las bases son de pruebas; no se usan los datos locales.
 
-Verificación del 9 de diciembre de 2026: 276 tests correctos (249 de Préstamos,
+Verificación de #145 del 9 de diciembre de 2026: 276 tests correctos (249 de Préstamos,
 incluidos 25 PostgreSQL, y 27 de Seguridad común), ninguno fallido u omitido.
 Se añaden 12 tests. `verify` y JaCoCo pasan con un 98,48 % de cobertura de líneas
 en Préstamos. Los contenedores temporales se han eliminado al finalizar.
+
+Para verificar la API, el Gateway y PostgreSQL juntos, desde `backend`, con Docker activo:
+
+```powershell
+mvn --batch-mode --no-transfer-progress -pl prestamos-service,gateway -am "-Dtest=*Tests,*Postgres*IT" verify
+```
+
+`AvisoApiIntegrationTests` usa Spring, H2, JWT válidos y pares cookie/cabecera CSRF
+del protocolo de Usuarios para comprobar aislamiento por estudiante, orden,
+lectura individual y masiva, idempotencia, lista vacía, errores, permisos y OpenAPI.
+`GatewayRoutingTests` comprueba el reenvío de GET/PATCH y las cookies/cabeceras;
+`PostgresAvisosIT` comprueba también el filtro de destinatario y la lectura masiva
+en PostgreSQL real. La interfaz y las pruebas E2E corresponden a la tercera tarea.
+
+Verificación de #146 del 9 de diciembre de 2026: se añaden 18 tests (16 de API,
+uno de Gateway y uno de PostgreSQL). Resultado final: 313 tests correctos (266 de
+Préstamos, incluidos 26 PostgreSQL; 20 de Gateway y 27 de Seguridad común), ninguno
+fallido u omitido. `verify` y JaCoCo pasan; cobertura de líneas: 98,53 % en Préstamos
+y 88,17 % en Gateway. Los contenedores temporales se han eliminado al finalizar.

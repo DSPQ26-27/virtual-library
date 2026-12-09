@@ -69,6 +69,9 @@ public class SecurityConfig {
                 .requestMatchers("/api/espera", "/api/espera/**")
                     .hasRole("STUDENT")
 
+                .requestMatchers("/api/avisos", "/api/avisos/**")
+                    .hasRole("STUDENT")
+
                 // Resto de endpoints
                 .anyRequest()
                     .hasAnyRole("STUDENT", "LIBRARIAN", "ADMIN")
