@@ -14,6 +14,11 @@ export function canSuperviseLoans(user) {
   return isStaff(user);
 }
 
+/** US16: las estadísticas de la biblioteca están reservadas al personal. */
+export function canViewStatistics(user) {
+  return isStaff(user);
+}
+
 /** US17: la administración de cuentas está reservada a administradores. */
 export function canManageUsers(user) {
   return Array.isArray(user?.roles) && user.roles.includes("ADMIN");

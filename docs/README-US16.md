@@ -1,9 +1,9 @@
 # US16 — Estadísticas básicas
 
-Primera tarea: API de estadísticas en `backend/prestamos-service`, paquete
-`estadistica`. Reutiliza `PrestamoRepository`, la seguridad JWT y el cliente de
-Catálogo existentes. La interfaz React y la validación completa de la historia
-corresponden a las siguientes tareas.
+API de estadísticas en `backend/prestamos-service`, paquete `estadistica`, y vista
+React en `frontend/src/features/prestamos`. Reutiliza el repositorio de préstamos,
+la seguridad JWT, el cliente de Catálogo y el cliente HTTP común del Gateway.
+La validación completa de la historia corresponde a la tercera tarea.
 
 ## Endpoints
 
@@ -58,6 +58,30 @@ respuestas: `http://localhost:8080/v3/api-docs` y
 `http://localhost:8080/swagger-ui/index.html`. No se requieren migraciones: las
 consultas utilizan los registros y relaciones locales existentes.
 
+## Vista React (tarea 2/3)
+
+La navegación del personal incluye «Estadísticas», en `/admin/estadisticas`.
+Solo bibliotecarios y administradores ven el enlace y pueden acceder por URL,
+mediante `RutaProtegida` y los permisos existentes de la aplicación.
+
+La página muestra dos tarjetas con préstamos activos dentro de plazo y vencidos,
+y el ranking histórico con posición, título, id del libro y número de préstamos.
+Conserva el orden devuelto por la API. Si falta un título muestra «Título no
+disponible» y avisa de que los datos están incompletos, conservando el recuento.
+
+Resumen y ranking se consultan de forma independiente con `usePeticion` y el
+cliente HTTP común (`peticion`), que gestiona la URL del Gateway, cookie de sesión,
+timeout, cancelación y errores 401/403. No se envían escrituras ni se consulta CSRF.
+Un fallo en un bloque permite seguir viendo el otro. Cada bloque tiene carga,
+error y reintento; «Actualizar» vuelve a consultar ambos. La carga o un error no
+se presentan como ceros o lista vacía. Las peticiones se cancelan al salir o cambiar
+de cuenta y se descartan sus respuestas tardías.
+
+El diseño reutiliza las cabeceras, botones, avisos, tipografía y colores existentes.
+Las tarjetas se apilan en móvil y se colocan en dos columnas desde `sm`; los títulos
+y números extensos se ajustan al ancho disponible. El ranking no necesita scroll
+horizontal. La navegación mantiene el comportamiento responsive de la aplicación.
+
 ## Pruebas
 
 Desde `backend`, con Java 21 y Maven:
@@ -84,9 +108,39 @@ mvn --batch-mode --no-transfer-progress -pl prestamos-service,gateway -am "-Dtes
 
 Las pruebas usan bases aisladas y datos propios; no se conectan a los datos locales.
 
-Verificación del 9 de diciembre de 2026: 18 pruebas nuevas (6 unitarias, 9 de
+Verificación de la tarea 1 del 9 de diciembre de 2026: 18 pruebas nuevas (6 unitarias, 9 de
 integración del servicio, 2 de PostgreSQL y 1 de Gateway). Pasan 331 pruebas en
 total: 283 de Préstamos, incluidos 28 casos PostgreSQL; 21 de Gateway y 27 de
 Seguridad común. Ninguna fallida u omitida. `verify` y los controles JaCoCo pasan;
-cobertura de líneas en Préstamos: 98,57 %. Los contenedores temporales quedan
-eliminados. La revisión e integración mediante PR quedan pendientes.
+cobertura de líneas en Préstamos: 98,57 %. Los contenedores temporales quedaron
+eliminados.
+
+Para verificar la interfaz, desde `frontend`:
+
+```powershell
+npm run test:unit
+npm run test:components
+npm run test:browser
+npm run lint
+npm run build
+```
+
+- `estadisticas.test.js`: ambos contratos HTTP, sesión, valores válidos, errores,
+  enteros seguros, ranking incompleto y cancelación de respuestas obsoletas.
+- `EstadisticasPage.test.jsx`: permisos de ambos roles, acceso denegado, sesión
+  pendiente/anónima, carga, ceros, vacío, errores parciales con reintento, títulos
+  ausentes, actualización y cambio de cuenta.
+- `tests/browser/estadisticas.spec.js`: recorrido con API simulada para comprobar
+  errores parciales, reintento, ceros, vacío, protección y ausencia de desbordamiento
+  en 320, 768 y 1280 px, incluso con títulos largos y contadores grandes. Genera
+  capturas de móvil y escritorio en `frontend/test-results/browser/`.
+
+El navegador usa Chromium de Playwright (`npx playwright install chromium` si no
+está instalado). La prueba con React, Gateway y servicios reales queda para la
+tercera tarea; este recorrido de navegador utiliza respuestas simuladas.
+
+Verificación de la tarea 2 del 9 de diciembre de 2026: 21 pruebas nuevas (8 del
+cliente HTTP, 12 de componentes React y 1 de navegador). Pasan las 193 pruebas
+unitarias, 75 de componentes y 5 escenarios de navegador, sin fallos ni omisiones.
+También pasan lint y build. Las capturas confirman el diseño responsive en móvil
+y escritorio. La revisión e integración de estos cambios mediante PR quedan pendientes.
