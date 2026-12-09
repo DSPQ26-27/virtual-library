@@ -10,6 +10,7 @@ import AdministracionUsuariosPage from "../features/usuarios/components/Administ
 import BookForm from "../features/catalogo/components/BookForm.jsx";
 import MisPrestamosPage from "../features/prestamos/components/MisPrestamosPage.jsx";
 import MisReservasPage from "../features/prestamos/components/MisReservasPage.jsx";
+import MisAvisosPage from "../features/prestamos/components/MisAvisosPage.jsx";
 import MiBibliotecaPage from "../features/prestamos/components/MiBibliotecaPage.jsx";
 import SupervisionPrestamosPage from "../features/prestamos/components/SupervisionPrestamosPage.jsx";
 import ConfiguracionPrestamosPage from "../features/prestamos/components/ConfiguracionPrestamosPage.jsx";
@@ -46,6 +47,7 @@ function App() {
 
         <Route path="/mis-prestamos" element={<RutaProtegida rol="estudiante"><MisPrestamosPage /></RutaProtegida>} />
         <Route path="/mis-reservas" element={<RutaProtegida rol="estudiante"><MisReservasPage /></RutaProtegida>} />
+        <Route path="/mis-avisos" element={<RutaProtegida rol="estudiante"><MisAvisosPage /></RutaProtegida>} />
         <Route path="/mi-biblioteca" element={<RutaProtegida rol="estudiante"><MiBibliotecaPage /></RutaProtegida>} />
 
         <Route path="/admin/libros/nuevo" element={<RutaProtegida rol="personal"><BookForm /></RutaProtegida>} />

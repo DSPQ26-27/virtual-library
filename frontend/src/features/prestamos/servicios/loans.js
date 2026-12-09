@@ -1,4 +1,5 @@
 import { ApiError, peticion } from "../../../shared/servicios/http.js";
+import { notificarCambioAvisos } from "./avisos.js";
 
 /** Error de préstamos, con el código (code) que envía el backend. */
 export class LoanError extends ApiError {
@@ -39,6 +40,7 @@ export async function requestLoan(libroId) {
       otro: "No se ha podido completar el préstamo. Inténtalo más tarde.",
     },
   });
+  notificarCambioAvisos();
   return conTitulo(prestamo);
 }
 
@@ -109,8 +111,10 @@ async function updateLoan(prestamoId, operacion) {
   });
 }
 
-export function returnLoan(prestamoId) {
-  return updateLoan(prestamoId, "devolucion");
+export async function returnLoan(prestamoId) {
+  const resultado = await updateLoan(prestamoId, "devolucion");
+  notificarCambioAvisos();
+  return resultado;
 }
 
 export function renewLoan(prestamoId) {

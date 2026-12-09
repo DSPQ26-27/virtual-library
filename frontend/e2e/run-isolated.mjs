@@ -96,8 +96,9 @@ try {
   // Fallos E2E sin respuestas simuladas: se cortan enlaces TCP de este entorno, no procesos ajenos.
   const usuariosEnlace = await crearEnlaceServicio(usuariosPort);
   const catalogoEnlace = await crearEnlaceServicio(catalogoPort);
-  enlaces.push(usuariosEnlace, catalogoEnlace);
-  control = await crearControlServicios({ usuarios: usuariosEnlace, catalogo: catalogoEnlace });
+  const prestamosEnlace = await crearEnlaceServicio(prestamosPort);
+  enlaces.push(usuariosEnlace, catalogoEnlace, prestamosEnlace);
+  control = await crearControlServicios({ usuarios: usuariosEnlace, catalogo: catalogoEnlace, prestamos: prestamosEnlace });
   const jdbc = `jdbc:postgresql://127.0.0.1:${dbPort}/${DB}`;
   const common = { ...process.env, SPRING_DATASOURCE_DRIVER_CLASS_NAME: 'org.postgresql.Driver',
     JWT_SECRET: randomBytes(32).toString('hex'),
@@ -120,7 +121,7 @@ try {
     ...common, SERVER_PORT: String(prestamosPort), SPRING_PROFILES_ACTIVE: 'dev',
     SPRING_DATASOURCE_URL: `${jdbc}?currentSchema=prestamos`,
     SPRING_DATASOURCE_USERNAME: ROLES.prestamos[0], SPRING_DATASOURCE_PASSWORD: ROLES.prestamos[1],
-    PRESTAMOS_DB_PASSWORD: ROLES.prestamos[1], SPRING_JPA_SHOW_SQL: 'false',
+    PRESTAMOS_DB_PASSWORD: ROLES.prestamos[1], SPRING_JPA_SHOW_SQL: 'false', AVISOS_INTERVALO: '1s',
     SERVICIOS_USUARIOS_URL: usuariosEnlace.url, SERVICIOS_CATALOGO_URL: catalogoEnlace.url } });
   await ready(`http://127.0.0.1:${prestamosPort}/actuator/health`, prestamos, /Started PrestamosApplication/);
   // Perfil dev de Catálogo: los libros 1-4 y las copias 1-4 que corresponden a la circulación de Préstamos.
@@ -139,7 +140,7 @@ try {
   await ready(`http://127.0.0.1:${importacionPort}/actuator/health`, importacion, /Started ImportacionApplication/);
   const gateway = start(mvn, [repo, '-pl', 'gateway', '-am', 'spring-boot:run', '-q'], { cwd: backend, env: {
     ...common, SERVER_PORT: String(backendPort),
-    SERVICIOS_USUARIOS_URL: usuariosEnlace.url, SERVICIOS_PRESTAMOS_URL: `http://127.0.0.1:${prestamosPort}`,
+    SERVICIOS_USUARIOS_URL: usuariosEnlace.url, SERVICIOS_PRESTAMOS_URL: prestamosEnlace.url,
     SERVICIOS_CATALOGO_URL: catalogoEnlace.url, SERVICIOS_IMPORTACION_URL: `http://127.0.0.1:${importacionPort}` } });
   await ready(`http://127.0.0.1:${backendPort}/api/health`, gateway, /Started GatewayApplication/);
   const env = common;

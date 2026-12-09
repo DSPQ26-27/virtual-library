@@ -25,6 +25,7 @@ export default async function validateRenewal(page, baseUrl = "http://127.0.0.1:
   const routeHandler = async (route) => {
     const request = route.request();
     const path = new URL(request.url()).pathname;
+    if (path === "/api/avisos" && request.method() === "GET") return route.fulfill({ json: [] });
     if (path === "/api/auth/me") return route.fulfill({ json: {
       id: 1, nombre: "Estudiante", email: "test@example.com", roles: [role],
     } });

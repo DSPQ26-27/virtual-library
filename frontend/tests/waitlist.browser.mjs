@@ -6,6 +6,7 @@ export default async function validateWaitlist(page, baseUrl) {
   const assert = (condition, message) => { if (!condition) throw new Error(message); };
   await page.route("**/api/**", async (route) => {
     const path = new URL(route.request().url()).pathname;
+    if (path === "/api/avisos" && route.request().method() === "GET") return route.fulfill({ json: [] });
     if (path === "/api/auth/me") return route.fulfill({ json: {
       id: 1, nombre: "Estudiante", email: "prueba@example.com", roles: ["STUDENT"],
     } });

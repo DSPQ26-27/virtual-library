@@ -36,6 +36,7 @@ export default async function validateEjemplares(page, baseUrl = "http://127.0.0
     const url = new URL(request.url());
     const method = request.method();
     calls.push({ pathname: url.pathname, method });
+    if (url.pathname === "/api/avisos" && method === "GET") return route.fulfill({ json: [] });
     if (url.pathname === "/api/auth/me") {
       return route.fulfill({ json: { id: 1, nombre: "Personal de prueba", email: "test@example.com", roles: [role] } });
     }

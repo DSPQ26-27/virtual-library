@@ -7,6 +7,8 @@ import { cn } from "../shared/lib/utils.js";
 import { Button } from "../shared/ui/button.jsx";
 import { Aviso } from "../shared/ui/aviso.jsx";
 import PortadaGenerada from "../features/catalogo/components/PortadaGenerada.jsx";
+import AvisosProvider from "../features/prestamos/components/AvisosProvider.jsx";
+import IndicadorAvisos from "../features/prestamos/components/IndicadorAvisos.jsx";
 
 function Marca({ className }) {
   return (
@@ -44,6 +46,13 @@ const enlaceNav = ({ isActive }) => cn(
 
 /** Pantallas de la aplicación: cabecera con navegación y el contenido debajo. */
 export function AppLayout() {
+  const { user, status } = useAuth();
+  const contenido = <ContenidoAppLayout />;
+  return status === "ready" && isStudent(user)
+    ? <AvisosProvider key={user.id}>{contenido}</AvisosProvider> : contenido;
+}
+
+function ContenidoAppLayout() {
   const { user, status, busy, logout } = useAuth();
   const [logoutError, setLogoutError] = useState("");
   const authenticated = status === "ready" && user !== null;
@@ -87,6 +96,7 @@ export function AppLayout() {
 
           {authenticated && (
             <div className="ml-auto flex items-center gap-3">
+              {isStudent(user) && <IndicadorAvisos />}
               <span aria-hidden="true" className="grid size-9 place-items-center rounded-full bg-primary text-[13px] font-extrabold text-primary-foreground">
                 {iniciales(user.nombre)}
               </span>
