@@ -20,8 +20,18 @@ jobs:
     timeout-minutes: 20
     strategy:
       fail-fast: false
+      max-parallel: 2
       matrix:
         modulo: [comun-seguridad, gateway, usuarios-service, catalogo-service, prestamos-service, importacion-service]
+    # Limita las descargas simultáneas y reintenta errores transitorios de Maven Central.
+    env:
+      MAVEN_OPTS: >-
+        -Daether.connector.basic.threads=2
+        -Daether.dependencyCollector.bf.threads=2
+        -Daether.transport.http.retryHandler.count=5
+        -Daether.transport.http.retryHandler.interval=10000
+        -Daether.transport.http.retryHandler.intervalMax=60000
+        -Daether.transport.http.retryHandler.serviceUnavailable=429,502,503,504
     defaults:
       run:
         working-directory: backend

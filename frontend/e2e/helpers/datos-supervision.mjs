@@ -7,7 +7,7 @@ const ROLES = { usuarios: 'usuarios_user', catalogo: 'catalogo_user', prestamos:
 const literal = texto => `'${String(texto).replaceAll("'", "''")}'`;
 
 /** Solo modifica el contenedor temporal creado y etiquetado por run-isolated.mjs. */
-export function sql(esquema, consulta) {
+export function sql(esquema, consulta, { timeout = 30_000 } = {}) {
   const id = process.env.E2E_CONTAINER_ID;
   const etiquetaEsperada = process.env.E2E_CONTAINER_LABEL;
   assert.match(id || '', /^[a-f0-9]{64}$/);
@@ -17,7 +17,7 @@ export function sql(esquema, consulta) {
   const etiqueta = execFileSync('docker', ['inspect', '--format', '{{index .Config.Labels "biblioteca.e2e"}}', id], { encoding: 'utf8' }).trim();
   assert.equal(etiqueta, etiquetaEsperada);
   return execFileSync('docker', ['exec', '-i', id, 'psql', '-X', '-q', '-t', '-A', '-v', 'ON_ERROR_STOP=1',
-    '-U', ROLES[esquema], '-d', 'biblioteca'], { input: consulta, encoding: 'utf8', timeout: 30_000 }).trim();
+    '-U', ROLES[esquema], '-d', 'biblioteca'], { input: consulta, encoding: 'utf8', timeout }).trim();
 }
 
 /** Datos reproducibles del panel: cuentas reales y 24 préstamos de prueba (21 activos, 1 vencido y 2 devueltos). */
