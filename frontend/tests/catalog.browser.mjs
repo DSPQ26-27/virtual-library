@@ -14,6 +14,7 @@ export default async function validateCatalog(page, baseUrl = "http://127.0.0.1:
   await page.route("**/api/**", async (route) => {
     const url = new URL(route.request().url());
     calls.push(url);
+    if (url.pathname === "/api/avisos" && route.request().method() === "GET") return route.fulfill({ json: [] });
     if (url.pathname === "/api/auth/me") {
       return route.fulfill({ json: { id: 1, nombre: "Alumno", email: "test@example.com", roles: ["STUDENT"] } });
     }

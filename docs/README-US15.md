@@ -1,8 +1,8 @@
 # US15 — Avisos internos
 
-Modelo y generación (#145) y API de consulta/lectura (#146), implementados en
-`backend/prestamos-service`, paquete `aviso`. React y la validación completa quedan
-para la tercera tarea.
+Modelo y generación (#145), API de consulta/lectura (#146) e interfaz y validación
+del flujo completo (#147). El backend vive en `backend/prestamos-service`, paquete
+`aviso`; React reutiliza el cliente HTTP común y accede siempre por el Gateway.
 
 ## Modelo y generación
 
@@ -91,8 +91,35 @@ tres días es la decisión inicial para esta tarea y no cambia la fecha del pré
   los avisos de las operaciones siguen generándose.
 
 El trabajo programado del outbox vive en su configuración condicional para que
-ambos planificadores puedan activarse independientemente. Las pruebas desactivan
-los trabajos de fondo y controlan el momento de revisión explícitamente.
+ambos planificadores puedan activarse independientemente. Las pruebas de backend
+desactivan los trabajos de fondo y controlan el momento de revisión explícitamente.
+
+## Interfaz del estudiante (#147)
+
+La campana junto a la cuenta muestra el número de avisos no leídos y abre
+`/mis-avisos`. Solo se muestra a estudiantes con sesión comprobada; la ruta usa
+la protección existente. La lista muestra tipo, mensaje, fecha y estado, permite
+marcar uno o todos como leídos y conserva los avisos leídos como historial.
+
+Contador y lista comparten una consulta a `GET /api/avisos`. Se actualizan tras
+pedir o devolver un préstamo, al navegar, al recuperar el foco y cada 30 segundos
+con la pestaña visible. Los avisos de reservas y vencimientos aparecen en la
+siguiente actualización. Tras marcar, se consulta de nuevo el estado confirmado
+por el servidor. Las escrituras usan el CSRF del
+cliente común, sin enviar un destinatario.
+
+La pantalla distingue carga, error con reintento y lista vacía. La campana muestra
+«…» durante la carga inicial y «!» si falla la consulta, evitando presentar un
+fallo como cero avisos. Durante una actualización conserva la lista anterior;
+si la consulta falla, muestra el error. Un fallo de escritura conserva el estado
+anterior y permite repetir la acción. Los botones se bloquean durante la operación
+para evitar envíos duplicados.
+
+Al cerrar sesión o cambiar de cuenta se desmonta el estado del estudiante y se
+cancelan sus peticiones pendientes. Una respuesta anterior no puede poblar los
+avisos de la nueva cuenta. Los errores 401 siguen el cierre de sesión común.
+El diseño usa los componentes y estilos existentes, con mensajes que se ajustan
+al ancho de la pantalla.
 
 ## Pruebas
 
@@ -130,10 +157,53 @@ del protocolo de Usuarios para comprobar aislamiento por estudiante, orden,
 lectura individual y masiva, idempotencia, lista vacía, errores, permisos y OpenAPI.
 `GatewayRoutingTests` comprueba el reenvío de GET/PATCH y las cookies/cabeceras;
 `PostgresAvisosIT` comprueba también el filtro de destinatario y la lectura masiva
-en PostgreSQL real. La interfaz y las pruebas E2E corresponden a la tercera tarea.
+en PostgreSQL real.
 
 Verificación de #146 del 9 de diciembre de 2026: se añaden 18 tests (16 de API,
 uno de Gateway y uno de PostgreSQL). Resultado final: 313 tests correctos (266 de
 Préstamos, incluidos 26 PostgreSQL; 20 de Gateway y 27 de Seguridad común), ninguno
 fallido u omitido. `verify` y JaCoCo pasan; cobertura de líneas: 98,53 % en Préstamos
 y 88,17 % en Gateway. Los contenedores temporales se han eliminado al finalizar.
+
+Para verificar la interfaz, desde `frontend`:
+
+```powershell
+npm run test:unit
+npm run test:components
+npm run test:browser
+npm run lint
+npm run build
+npm run test:e2e
+```
+
+Las pruebas nuevas de `avisos.test.js` y `MisAvisosPage.test.jsx` cubren el contrato
+HTTP, CSRF, permisos, cancelación, contador compartido, los cuatro tipos de aviso,
+lectura individual y masiva, estados de carga/error/vacío, actualización periódica,
+aislamiento entre sesiones y bloqueo de escrituras duplicadas. Los escenarios
+antiguos con API simulada incorporan la consulta de avisos de la cabecera.
+
+`e2e/specs/avisos.spec.js` incorpora cinco recorridos con React, Gateway, Usuarios,
+Catálogo, Préstamos y PostgreSQL reales, sin interceptar las respuestas HTTP:
+
+- Préstamo, devolución y asignación FIFO generan sus avisos; dos estudiantes solo
+  ven los propios. Marcar uno o todos persiste tras recargar y no afecta al otro.
+- El planificador genera el aviso de vencimiento próximo sin duplicarlo. Solo se
+  ajustan las fechas del préstamo de prueba; no se insertan avisos desde el test.
+- Sin sesión o con rol de bibliotecario/administrador se impiden consulta y lectura.
+- Un corte real del enlace TCP entre Gateway y Préstamos permite comprobar errores,
+  conservación del estado y recuperación de consulta y lectura.
+- Campana y lista sin desbordamiento en 320, 768 y 1280 px, con capturas en los extremos.
+
+El ejecutor aislado crea un contenedor temporal con esquemas separados y puertos
+libres. Solo en este entorno revisa vencimientos cada segundo para no esperar una
+hora. Al finalizar elimina contenedor y procesos. Requiere Java 21, Maven, Docker
+y Chromium de Playwright instalado (`npx playwright install chromium`).
+
+Verificación de #147 del 9 de diciembre de 2026: 28 pruebas nuevas (9 del cliente,
+14 de componentes React y 5 E2E). Pasan las 185 pruebas unitarias del frontend,
+63 de componentes, 4 escenarios de navegador con API simulada y los 26 recorridos
+E2E con servicios reales, sin fallos ni omisiones. También pasan lint, build y las
+313 pruebas de Seguridad común, Gateway y Préstamos, incluidos los 26 casos de
+PostgreSQL. La revisión de capturas confirma el diseño responsive. Los contenedores
+y servidores temporales quedan eliminados; la revisión e integración mediante PR
+siguen siendo necesarias antes de dar la historia por Done.

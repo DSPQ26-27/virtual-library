@@ -39,16 +39,21 @@ test('cortar y recuperar el enlace provoca un fallo de red y permite recuperar e
 
 test('el control E2E exige su token y solo admite los servicios y acciones previstos', async t => {
   const { enlace } = await entorno(t);
-  const control = await crearControlServicios({ usuarios: enlace });
+  const control = await crearControlServicios({ usuarios: enlace, prestamos: enlace });
   t.after(() => control.cerrar());
   const ejecutar = (ruta, token = control.token) => fetch(`${control.url}${ruta}`, {
     method: 'POST', headers: { 'X-E2E-Token': token },
   });
   assert.equal((await ejecutar('/servicios/usuarios/pausar', 'incorrecto')).status, 401);
   assert.equal((await ejecutar('/servicios/otro/pausar')).status, 404);
+  assert.equal((await ejecutar('/servicios/catalogo/pausar')).status, 404);
   assert.equal((await ejecutar('/servicios/usuarios/borrar')).status, 404);
   assert.equal((await ejecutar('/servicios/usuarios/pausar')).status, 200);
   await assert.rejects(fetch(enlace.url, { signal: AbortSignal.timeout(1000) }));
   assert.equal((await ejecutar('/servicios/usuarios/reanudar')).status, 200);
+  assert.equal((await fetch(enlace.url)).status, 200);
+  assert.equal((await ejecutar('/servicios/prestamos/pausar')).status, 200);
+  await assert.rejects(fetch(enlace.url, { signal: AbortSignal.timeout(1000) }));
+  assert.equal((await ejecutar('/servicios/prestamos/reanudar')).status, 200);
   assert.equal((await fetch(enlace.url)).status, 200);
 });

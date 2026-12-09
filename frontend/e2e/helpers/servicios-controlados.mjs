@@ -59,7 +59,7 @@ export async function crearControlServicios(enlaces) {
       response.writeHead(401).end(JSON.stringify({ error: 'Control E2E no autorizado' }));
       return;
     }
-    const ruta = /^\/servicios\/(usuarios|catalogo)\/(pausar|reanudar)$/.exec(request.url);
+    const ruta = /^\/servicios\/(usuarios|catalogo|prestamos)\/(pausar|reanudar)$/.exec(request.url);
     if (request.method !== 'POST' || !ruta || !Object.hasOwn(enlaces, ruta[1])) {
       response.writeHead(404).end(JSON.stringify({ error: 'Control E2E desconocido' }));
       return;
