@@ -14,6 +14,7 @@ import MisAvisosPage from "../features/prestamos/components/MisAvisosPage.jsx";
 import MiBibliotecaPage from "../features/prestamos/components/MiBibliotecaPage.jsx";
 import SupervisionPrestamosPage from "../features/prestamos/components/SupervisionPrestamosPage.jsx";
 import ConfiguracionPrestamosPage from "../features/prestamos/components/ConfiguracionPrestamosPage.jsx";
+import EstadisticasPage from "../features/prestamos/components/EstadisticasPage.jsx";
 import { AppLayout, AuthLayout } from "./Layouts.jsx";
 import { PanelMensaje } from "../shared/ui/pagina.jsx";
 
@@ -53,6 +54,7 @@ function App() {
         <Route path="/admin/libros/nuevo" element={<RutaProtegida rol="personal"><BookForm /></RutaProtegida>} />
         <Route path="/admin/libros/:id/editar" element={<RutaProtegida rol="personal"><BookForm /></RutaProtegida>} />
         <Route path="/admin/prestamos" element={<RutaProtegida rol="supervision"><SupervisionPrestamosPage /></RutaProtegida>} />
+        <Route path="/admin/estadisticas" element={<RutaProtegida rol="estadisticas"><EstadisticasPage key={user?.id} /></RutaProtegida>} />
         <Route path="/admin/usuarios" element={<RutaProtegida rol="administrador"><AdministracionUsuariosPage /></RutaProtegida>} />
         <Route path="/admin/configuracion-prestamos" element={<RutaProtegida rol="configuracion"><ConfiguracionPrestamosPage /></RutaProtegida>} />
 

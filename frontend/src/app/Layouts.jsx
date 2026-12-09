@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Link, NavLink, Outlet } from "react-router";
 import { LogOut } from "lucide-react";
 import { useAuth } from "../features/usuarios/sesion/AuthContext.js";
-import { canConfigureLoans, canManageCatalog, canManageUsers, canSuperviseLoans, isStudent } from "../features/usuarios/sesion/roles.js";
+import { canConfigureLoans, canManageCatalog, canManageUsers, canSuperviseLoans, canViewStatistics, isStudent } from "../features/usuarios/sesion/roles.js";
 import { cn } from "../shared/lib/utils.js";
 import { Button } from "../shared/ui/button.jsx";
 import { Aviso } from "../shared/ui/aviso.jsx";
@@ -83,6 +83,7 @@ function ContenidoAppLayout() {
                 {isStudent(user) && <NavLink to="/mis-reservas" className={enlaceNav}>Mis reservas</NavLink>}
                 {canManageCatalog(user) && <NavLink to="/admin/libros/nuevo" className={enlaceNav}>Añadir libro</NavLink>}
                 {canSuperviseLoans(user) && <NavLink to="/admin/prestamos" className={enlaceNav}>Supervisión de préstamos</NavLink>}
+                {canViewStatistics(user) && <NavLink to="/admin/estadisticas" className={enlaceNav}>Estadísticas</NavLink>}
                 {canManageUsers(user) && <NavLink to="/admin/usuarios" className={enlaceNav}>Administración de usuarios</NavLink>}
                 {canConfigureLoans(user) && <NavLink to="/admin/configuracion-prestamos" className={enlaceNav}>Reglas de préstamo</NavLink>}
               </>
