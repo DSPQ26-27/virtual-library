@@ -1,5 +1,7 @@
 package com.biblioteca.prestamos.prestamo;
 
+import com.biblioteca.prestamos.estadistica.LibrosMasPrestadosResponse;
+import com.biblioteca.prestamos.estadistica.ResumenEstadisticasResponse;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
@@ -12,6 +14,24 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 public interface PrestamoRepository extends JpaRepository<Prestamo, Long> {
+
+    /** US16: ambos contadores usan el mismo instante, sin cargar los préstamos. */
+    @Query("""
+        SELECT new com.biblioteca.prestamos.estadistica.ResumenEstadisticasResponse(
+            COUNT(CASE WHEN p.fechaVencimiento > :ahora THEN 1 ELSE NULL END),
+            COUNT(CASE WHEN p.fechaVencimiento <= :ahora THEN 1 ELSE NULL END))
+        FROM Prestamo p WHERE p.estado = com.biblioteca.prestamos.prestamo.EstadoPrestamo.ACTIVO
+        """)
+    ResumenEstadisticasResponse resumenEstadisticas(@Param("ahora") LocalDateTime ahora);
+
+    /** Histórico agrupado por libro, con límite aplicado en SQL y desempate estable por id. */
+    @Query("""
+        SELECT new com.biblioteca.prestamos.estadistica.LibrosMasPrestadosResponse$Fila(e.libroId, COUNT(p))
+        FROM Prestamo p JOIN p.ejemplar e
+        WHERE p.estado <> com.biblioteca.prestamos.prestamo.EstadoPrestamo.CANCELADO
+        GROUP BY e.libroId ORDER BY COUNT(p) DESC, e.libroId ASC
+        """)
+    List<LibrosMasPrestadosResponse.Fila> librosMasPrestados(Pageable limite);
 
     @Query("""
         SELECT p FROM Prestamo p JOIN FETCH p.ejemplar
