@@ -31,7 +31,7 @@ import static org.springframework.web.servlet.function.RequestPredicates.path;
  *   <li>{@code /api/libros/**} (incluye categorías y ejemplares) y {@code /api/materias/**}: servicio de
  *       Catálogo.</li>
  *   <li>{@code /api/importaciones/**}: servicio de Importación.</li>
- *   <li>{@code /api/prestamos/**}, {@code /api/espera/**}, {@code /api/admin/configuracion-prestamos}
+ *   <li>{@code /api/prestamos/**}, {@code /api/espera/**}, {@code /api/avisos/**}, {@code /api/admin/configuracion-prestamos}
  *       (US18), {@code /v3/api-docs/**} y Swagger UI: servicio de Préstamos.</li>
  *   <li>Cualquier otra ruta de {@code /api/**}: 404 del propio gateway (ya no hay un destino por defecto).</li>
  * </ol>
@@ -72,6 +72,7 @@ class RutasGateway {
             .and(proxy("importacion", path("/api/importaciones").or(path("/api/importaciones/**")), importacion))
             .and(proxy("prestamos", path("/api/prestamos").or(path("/api/prestamos/**"))
                 .or(path("/api/espera")).or(path("/api/espera/**"))
+                .or(path("/api/avisos")).or(path("/api/avisos/**"))
                 .or(path("/api/admin/configuracion-prestamos"))
                 .or(path("/v3/api-docs/**")).or(path("/v3/api-docs"))
                 .or(path("/swagger-ui/**")).or(path("/swagger-ui.html")), prestamos))
