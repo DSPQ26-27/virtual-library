@@ -1,5 +1,6 @@
 package com.biblioteca.prestamos.prestamo;
 
+import com.biblioteca.prestamos.aviso.AvisoService;
 import com.biblioteca.prestamos.catalogo.CatalogoRemoto;
 import com.biblioteca.prestamos.configuracion.ConfiguracionPrestamos;
 import com.biblioteca.prestamos.configuracion.ConfiguracionPrestamosService;
@@ -36,6 +37,7 @@ class RenovacionServiceUnitTests {
     @Mock EjemplarCirculacionRepository circulacion;
     @Mock OutboxEjemplares outbox;
     @Mock ConfiguracionPrestamosService configuracion;
+    @Mock AvisoService avisos;
     PrestamoService servicio;
 
     private EstadoUsuario estudiante;
@@ -44,7 +46,7 @@ class RenovacionServiceUnitTests {
     @BeforeEach
     void preparar() {
         servicio = new PrestamoService(prestamos, usuarios, catalogo, solicitudes,
-            new TransaccionesSinBaseDeDatos(), circulacion, outbox, configuracion);
+            new TransaccionesSinBaseDeDatos(), circulacion, outbox, configuracion, avisos);
         // Configuración inicial (30 días, 5 préstamos, 2 renovaciones); algunas pruebas la cambian (US18)
         lenient().when(configuracion.vigente()).thenReturn(new ConfiguracionPrestamos(30, 5, 2));
         estudiante = new EstadoUsuario(USUARIO_ID, true, "STUDENT");

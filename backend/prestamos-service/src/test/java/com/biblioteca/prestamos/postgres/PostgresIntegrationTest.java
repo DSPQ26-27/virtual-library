@@ -20,6 +20,8 @@ import org.springframework.context.annotation.Import;
     "spring.flyway.user=no_conectar",
     "spring.flyway.password=no_conectar",
     "spring.jpa.hibernate.ddl-auto=validate",
+    "outbox.publicacion-automatica=false",
+    "avisos.vencimientos-automaticos=false",
     // La URL de Testcontainers no lleva currentSchema: las consultas sin calificar van al esquema propio.
     "spring.datasource.hikari.connection-init-sql=SET search_path TO prestamos, public",
     "seguridad.jwt.secret=secreto-jwt-de-pruebas-solo-para-tests-0123456789"

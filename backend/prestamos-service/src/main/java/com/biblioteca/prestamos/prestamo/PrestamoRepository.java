@@ -13,6 +13,13 @@ import org.springframework.data.repository.query.Param;
 
 public interface PrestamoRepository extends JpaRepository<Prestamo, Long> {
 
+    @Query("""
+        SELECT p FROM Prestamo p JOIN FETCH p.ejemplar
+        WHERE p.estado = com.biblioteca.prestamos.prestamo.EstadoPrestamo.ACTIVO
+          AND p.fechaVencimiento > :ahora AND p.fechaVencimiento <= :hasta
+        """)
+    List<Prestamo> proximosAVencer(@Param("ahora") LocalDateTime ahora, @Param("hasta") LocalDateTime hasta);
+
     /** US13: filtra y pagina en SQL; no carga entidades ni consulta tablas de otros servicios. */
     @Query(value = """
         SELECT new com.biblioteca.prestamos.prestamo.PrestamoSupervisadoResponse$Fila(

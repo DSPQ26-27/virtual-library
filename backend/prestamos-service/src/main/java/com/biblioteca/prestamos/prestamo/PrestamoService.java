@@ -1,5 +1,7 @@
 package com.biblioteca.prestamos.prestamo;
 
+import com.biblioteca.prestamos.aviso.AvisoService;
+import com.biblioteca.prestamos.aviso.TipoAviso;
 import com.biblioteca.prestamos.catalogo.CatalogoRemoto;
 import com.biblioteca.prestamos.catalogo.LibroNoEncontradoException;
 import com.biblioteca.prestamos.catalogo.LibroResumen;
@@ -47,12 +49,13 @@ public class PrestamoService {
     private final EjemplarCirculacionRepository circulacion;
     private final OutboxEjemplares outbox;
     private final ConfiguracionPrestamosService configuracion;
+    private final AvisoService avisos;
     private final TransactionTemplate transaccion;
 
     public PrestamoService(PrestamoRepository prestamos, UsuariosRemotos usuarios, CatalogoRemoto catalogo,
             SolicitudEsperaRepository solicitudesEspera, PlatformTransactionManager transacciones,
             EjemplarCirculacionRepository circulacion, OutboxEjemplares outbox,
-            ConfiguracionPrestamosService configuracion) {
+            ConfiguracionPrestamosService configuracion, AvisoService avisos) {
         this.prestamos = prestamos;
         this.usuarios = usuarios;
         this.catalogo = catalogo;
@@ -60,6 +63,7 @@ public class PrestamoService {
         this.circulacion = circulacion;
         this.outbox = outbox;
         this.configuracion = configuracion;
+        this.avisos = avisos;
         this.transaccion = new TransactionTemplate(transacciones);
     }
 
@@ -140,6 +144,7 @@ public class PrestamoService {
         // El préstamo anterior debe estar cerrado en SQL antes de insertar el nuevo.
         prestamos.flush();
         asignarSiguiente(copia);
+        avisos.registrar(prestamo, TipoAviso.DEVOLUCION_REALIZADA);
         // Un solo aviso con el estado final (DISPONIBLE, o PRESTADO si se asignó a la cola)
         outbox.registrar(copia);
         return new DevolucionResponse(prestamo.getId(), prestamo.getEstado(), prestamo.getFechaDevolucion());
@@ -200,8 +205,9 @@ public class PrestamoService {
         for (var solicitud : cola) {
             if (!esElegible(estados.get(solicitud.getUsuarioId()), reglas.getMaxPrestamosActivos())) continue;
 
-            registrarPrestamo(copia, solicitud.getUsuarioId(), reglas.getDiasPrestamo());
+            Prestamo asignado = registrarPrestamo(copia, solicitud.getUsuarioId(), reglas.getDiasPrestamo());
             solicitud.asignar();
+            avisos.registrar(asignado, TipoAviso.RESERVA_DISPONIBLE);
             return;
         }
     }
@@ -209,11 +215,14 @@ public class PrestamoService {
     /** Préstamo con la duración vigente sobre una copia prestable; el índice V10 es la red de seguridad. */
     private Prestamo registrarPrestamo(EjemplarCirculacion copia, long usuarioId, int diasPrestamo) {
         copia.prestar();
+        Prestamo prestamo;
         try {
-            return prestamos.saveAndFlush(new Prestamo(copia, usuarioId, diasPrestamo));
+            prestamo = prestamos.saveAndFlush(new Prestamo(copia, usuarioId, diasPrestamo));
         } catch (DataIntegrityViolationException ex) {
             throw new SinEjemplaresDisponiblesException();
         }
+        avisos.registrar(prestamo, TipoAviso.PRESTAMO_REALIZADO);
+        return prestamo;
     }
 
     /** Estudiante activo (según Usuarios), sin préstamos vencidos y por debajo del máximo vigente. */
