@@ -57,8 +57,10 @@ jobs:
           cp docs/sitio/index.html _site/
           cp -r build/html/. _site/doxygen/
           cp -r backend/jacoco-report/target/site/jacoco-aggregate/. _site/jacoco/
-          cp -r backend/target/site/. _site/pruebas/
-          cp "$(ls _site/pruebas/surefire*.html | head -n 1)" _site/pruebas/index.html
+          REPORTE=$(find backend/target -maxdepth 2 -name 'surefire*.html' | head -n 1)
+          test -n "$REPORTE"
+          cp -r "$(dirname "$REPORTE")/." _site/pruebas/
+          cp "$REPORTE" _site/pruebas/index.html
           cp -r docs/performance/. _site/performance/
 
       - uses: actions/upload-pages-artifact@v4
