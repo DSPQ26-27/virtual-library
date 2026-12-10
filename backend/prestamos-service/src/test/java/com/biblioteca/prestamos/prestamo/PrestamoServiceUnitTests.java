@@ -176,6 +176,8 @@ class PrestamoServiceUnitTests {
 
         assertThrows(PrestamosVencidosException.class, () -> servicio.prestar(USUARIO_ID, LIBRO_ID));
         verify(prestamos, never()).saveAndFlush(any());
+        assertEquals(1, transacciones.revertidas());
+        verifyNoInteractions(circulacion, avisos, outbox, catalogo);
         assertEquals(EjemplarCirculacion.DISPONIBLE, copia.getEstado());
     }
 
@@ -393,6 +395,32 @@ class PrestamoServiceUnitTests {
         assertEquals(EstadoSolicitudEspera.PENDIENTE, pendiente.getEstado());
     }
 
+    @Test
+    void falloDeRestriccionAlGuardarSeTraduceASinEjemplaresYRevierteLaTransaccion() {
+        when(usuarios.estado(USUARIO_ID)).thenReturn(Optional.of(estudiante));
+        when(circulacion.existsByLibroId(LIBRO_ID)).thenReturn(true);
+        when(circulacion.findLibres(LIBRO_ID)).thenReturn(List.of(copia));
+        when(prestamos.saveAndFlush(any(Prestamo.class)))
+            .thenThrow(new org.springframework.dao.DataIntegrityViolationException("copia ocupada"));
+
+        assertThrows(SinEjemplaresDisponiblesException.class, () -> servicio.prestar(USUARIO_ID, LIBRO_ID));
+        assertEquals(1, transacciones.revertidas());
+        assertEquals(0, transacciones.confirmadas());
+        verifyNoInteractions(avisos, outbox, catalogo);
+        // El rollback de los datos reales se comprueba con PostgreSQL, no con estos mocks.
+    }
+
+    @Test
+    void conMasDeCincoActivosTambienSeRechazaAntesDeBuscarUnaCopia() {
+        when(usuarios.estado(USUARIO_ID)).thenReturn(Optional.of(estudiante));
+        when(prestamos.countByUsuarioIdAndEstado(USUARIO_ID, EstadoPrestamo.ACTIVO)).thenReturn(6L);
+
+        assertThrows(LimitePrestamosException.class, () -> servicio.prestar(USUARIO_ID, LIBRO_ID));
+        verify(prestamos, never()).saveAndFlush(any());
+        verifyNoInteractions(circulacion, avisos, outbox, catalogo);
+        assertEquals(1, transacciones.revertidas());
+    }
+
     private void prepararDevolucion(Prestamo propio) {
         copia.prestar();
         when(prestamos.findPropioParaActualizar(PRESTAMO_ID, USUARIO_ID)).thenReturn(Optional.of(propio));
@@ -442,6 +470,19 @@ class PrestamoServiceUnitTests {
         prestamo = new Prestamo(new EjemplarCirculacion(4L, LIBRO_ID), estudiante.id());
         ReflectionTestUtils.setField(prestamo, "id", PRESTAMO_ID);
         ReflectionTestUtils.setField(prestamo, "fechaVencimiento", VENCIMIENTO_FUTURO);
+    }
+
+    @Test
+    void dosRenovacionesConsecutivasSumanSesentaDiasYLaTerceraNoCambiaNada() {
+        prepararPrestamoPropio();
+
+        servicio.renovar(USUARIO_ID, PRESTAMO_ID);
+        RenovacionResponse segunda = servicio.renovar(USUARIO_ID, PRESTAMO_ID);
+
+        comprobarRenovacion(segunda, VENCIMIENTO_FUTURO.plusDays(60), 2);
+        comprobarRechazo("LIMITE_RENOVACIONES");
+        assertEquals(VENCIMIENTO_FUTURO.plusDays(60), prestamo.getFechaVencimiento());
+        assertEquals(2, prestamo.getNumeroRenovaciones());
     }
 
     @Test
