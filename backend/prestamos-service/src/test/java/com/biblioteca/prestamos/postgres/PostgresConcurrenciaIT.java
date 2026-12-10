@@ -18,18 +18,27 @@ import javax.sql.DataSource;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.test.web.servlet.MockMvc;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 import static org.junit.jupiter.api.Assertions.*;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 
 @PostgresIntegrationTest
+@AutoConfigureMockMvc
 class PostgresConcurrenciaIT {
     @Autowired PostgreSQLContainer postgres;
     @Autowired DataSource dataSource;
     @Autowired JdbcTemplate jdbc;
+    @Autowired MockMvc mvc;
     @Autowired PlatformTransactionManager manager;
     @Autowired PrestamoService servicio;
     @Autowired PrestamoRepository prestamos;
@@ -84,6 +93,69 @@ class PostgresConcurrenciaIT {
         assertEquals(1, contar("ACTIVO"));
         assertEquals("PRESTADO", estadoEjemplar());
         assertEquals(1, totalPrestamos());
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {3, 8})
+    void nPeticionesHttpSimultaneasSoloPrestanUnaVezElUltimoEjemplar(int n) throws Exception {
+        List<Supplier<String>> peticiones = new ArrayList<>();
+        for (int i = 0; i < n; i++) {
+            var estudiante = usuarios.estudiante();
+            peticiones.add(() -> {
+                try {
+                    var respuesta = mvc.perform(post("/api/prestamos").cookie(usuarios.sesion(estudiante))
+                        .with(csrf())
+                        .contentType("application/json").content("{\"libroId\":" + datos.libro() + "}"))
+                        .andReturn().getResponse();
+                    assertTrue(respuesta.getStatus() == 201 || respuesta.getStatus() == 409,
+                        "HTTP inesperado: " + respuesta.getStatus() + " " + respuesta.getContentAsString());
+                    return respuesta.getStatus() == 201 ? "PRESTADO" : "SIN_EJEMPLARES";
+                } catch (Exception ex) { throw new IllegalStateException(ex); }
+            });
+        }
+        var resultados = peticionesHttpSimultaneas(peticiones);
+        assertEquals(1, resultados.stream().filter(r -> r.equals("PRESTADO")).count());
+        assertEquals(n - 1, resultados.stream().filter(r -> r.equals("SIN_EJEMPLARES")).count());
+        assertEquals(1, totalPrestamos());
+        assertEquals(1, contar("ACTIVO"));
+        assertEquals("PRESTADO", estadoEjemplar());
+        assertEquals(1, jdbc.queryForObject("SELECT count(*) FROM outbox_ejemplares WHERE ejemplar_id = ?",
+            Integer.class, datos.ejemplar()));
+    }
+
+    @Test
+    void altasConcurrentesYDosDevolucionesAsignanSoloALosDosPrimerosDeLaCola() throws Exception {
+        long prestamoA = servicio.prestar(datos.primero(), datos.libro()).id();
+        ejemplarAdicional();
+        long prestamoB = servicio.prestar(datos.segundo(), datos.libro()).id();
+        List<Supplier<String>> altas = new ArrayList<>();
+        for (int i = 0; i < 6; i++) {
+            long usuario = usuarioAdicional();
+            altas.add(() -> { espera.apuntarse(usuario, datos.libro()); return "APUNTADO"; });
+        }
+        assertTrue(simultaneamente(altas).stream()
+            .allMatch(r -> r.valor().equals("APUNTADO")));
+        // El FIFO se define por el orden persistido, no por el índice del hilo que lanzó la petición.
+        List<Long> orden = jdbc.queryForList("""
+            SELECT id FROM solicitudes_espera WHERE libro_id = ?
+            ORDER BY fecha_solicitud, id
+            """, Long.class, datos.libro());
+        assertEquals(6, orden.size());
+        var resultados = simultaneamente(() -> devolver(datos.primero(), prestamoA),
+            () -> devolver(datos.segundo(), prestamoB));
+        assertTrue(resultados.stream().allMatch(r -> r.valor().equals("DEVUELTO")));
+        for (int i = 0; i < orden.size(); i++) {
+            assertEquals(i < 2 ? "ASIGNADA" : "PENDIENTE", estadoSolicitud(orden.get(i)));
+        }
+        assertEquals(2, jdbc.queryForObject("""
+            SELECT count(DISTINCT p.ejemplar_id) FROM prestamos p
+            JOIN ejemplares_circulacion e ON e.ejemplar_id = p.ejemplar_id
+            WHERE e.libro_id = ? AND p.estado = 'ACTIVO'
+            """, Integer.class, datos.libro()));
+        assertEquals(2, jdbc.queryForObject("""
+            SELECT count(*) FROM prestamos p JOIN solicitudes_espera s ON p.usuario_id = s.usuario_id
+            WHERE s.id IN (?, ?) AND p.estado = 'ACTIVO' AND s.estado = 'ASIGNADA'
+            """, Integer.class, orden.get(0), orden.get(1)));
     }
 
     @Test
@@ -388,19 +460,51 @@ class PostgresConcurrenciaIT {
         return "DEVUELTO";
     }
 
-    private List<Resultado> simultaneamente(Supplier<String> primera, Supplier<String> segunda) throws Exception {
-        ExecutorService pool = Executors.newFixedThreadPool(2);
-        CountDownLatch preparados = new CountDownLatch(2);
+    /** MockMvc usa la transacción real del servicio; no se envuelve la petición en otra transacción. */
+    private List<String> peticionesHttpSimultaneas(List<Supplier<String>> peticiones) throws Exception {
+        ExecutorService pool = Executors.newFixedThreadPool(peticiones.size());
+        CountDownLatch preparados = new CountDownLatch(peticiones.size());
         CountDownLatch inicio = new CountDownLatch(1);
         try {
-            Future<Resultado> a = pool.submit(() -> ejecutar(primera, preparados, inicio));
-            Future<Resultado> b = pool.submit(() -> ejecutar(segunda, preparados, inicio));
+            List<Future<String>> pendientes = new ArrayList<>();
+            for (var peticion : peticiones) pendientes.add(pool.submit(() -> {
+                preparados.countDown();
+                if (!inicio.await(10, TimeUnit.SECONDS)) throw new IllegalStateException("Sin señal de inicio");
+                return peticion.get();
+            }));
+            assertTrue(preparados.await(10, TimeUnit.SECONDS));
+            inicio.countDown();
+            List<String> resultados = new ArrayList<>();
+            for (var pendiente : pendientes) resultados.add(pendiente.get(30, TimeUnit.SECONDS));
+            return resultados;
+        } finally {
+            inicio.countDown();
+            pool.shutdownNow();
+            assertTrue(pool.awaitTermination(20, TimeUnit.SECONDS));
+        }
+    }
+
+    @SafeVarargs
+    private final List<Resultado> simultaneamente(Supplier<String>... operaciones) throws Exception {
+        return simultaneamente(List.of(operaciones));
+    }
+
+    private List<Resultado> simultaneamente(List<Supplier<String>> operaciones) throws Exception {
+        ExecutorService pool = Executors.newFixedThreadPool(operaciones.size());
+        CountDownLatch preparados = new CountDownLatch(operaciones.size());
+        CountDownLatch inicio = new CountDownLatch(1);
+        try {
+            List<Future<Resultado>> pendientes = new ArrayList<>();
+            for (var operacion : operaciones) {
+                pendientes.add(pool.submit(() -> ejecutar(operacion, preparados, inicio)));
+            }
             assertTrue(preparados.await(10, TimeUnit.SECONDS), "Los hilos no prepararon sus transacciones");
             inicio.countDown();
-            Resultado primero = a.get(20, TimeUnit.SECONDS);
-            Resultado segundo = b.get(20, TimeUnit.SECONDS);
-            assertNotEquals(primero.conexion(), segundo.conexion(), "Cada hilo debe usar otra conexión PostgreSQL");
-            return List.of(primero, segundo);
+            List<Resultado> resultados = new ArrayList<>();
+            for (var pendiente : pendientes) resultados.add(pendiente.get(30, TimeUnit.SECONDS));
+            assertEquals(operaciones.size(), resultados.stream().map(Resultado::conexion).distinct().count(),
+                "Cada hilo debe usar una conexión PostgreSQL distinta");
+            return resultados;
         } finally {
             inicio.countDown();
             pool.shutdownNow();

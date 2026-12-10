@@ -57,3 +57,21 @@ test('el control E2E exige su token y solo admite los servicios y acciones previ
   assert.equal((await ejecutar('/servicios/prestamos/reanudar')).status, 200);
   assert.equal((await fetch(enlace.url)).status, 200);
 });
+
+test('detener y arrancar solo se permiten en procesos registrados y con token válido', async t => {
+  const acciones = [];
+  const control = await crearControlServicios({ prestamos: {
+    detener: async () => acciones.push('detenido'), arrancar: async () => acciones.push('arrancado'),
+  } });
+  t.after(() => control.cerrar());
+  const ejecutar = (servicio, accion, token = control.token) => fetch(`${control.url}/servicios/${servicio}/${accion}`, {
+    method: 'POST', headers: { 'X-E2E-Token': token },
+  });
+  assert.equal((await ejecutar('prestamos', 'detener', 'incorrecto')).status, 401);
+  assert.equal((await ejecutar('catalogo', 'detener')).status, 404);
+  assert.equal((await ejecutar('prestamos', 'pausar')).status, 404);
+  assert.deepEqual(acciones, []);
+  assert.equal((await ejecutar('prestamos', 'detener')).status, 200);
+  assert.equal((await ejecutar('prestamos', 'arrancar')).status, 200);
+  assert.deepEqual(acciones, ['detenido', 'arrancado']);
+});
