@@ -15,7 +15,7 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 /**
- * Protege {@code /internal/**}: exige la cabecera {@value #CABECERA} igual a {@code seguridad.interno.token}
+ * Protege {@code /internal/**}: exige la cabecera {@code X-Internal-Token} igual a {@code seguridad.interno.token}
  * (comparación en tiempo constante). Si coincide, autentica la llamada con el rol {@code INTERNAL};
  * si no, responde 401 con ProblemDetail. Con el token sin configurar se rechazan todas las llamadas.
  */

@@ -45,7 +45,7 @@ public class RespuestasErrorSeguridad implements AuthenticationEntryPoint, Acces
         escribir(request, response, HttpStatus.UNAUTHORIZED, NO_AUTENTICADO, detalle);
     }
 
-    /** Construye el ProblemDetail (también útil para @ExceptionHandler de los servicios). */
+    /** Construye el ProblemDetail (también útil para {@code @ExceptionHandler} de los servicios). */
     public static ProblemDetail problema(HttpStatus estado, String codigo, String detalle, String ruta) {
         ProblemDetail problema = ProblemDetail.forStatusAndDetail(estado, detalle);
         problema.setInstance(URI.create(ruta));

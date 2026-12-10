@@ -14,7 +14,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 /**
  * Gestión del catálogo (#51). Solo LIBRARIAN y ADMIN pueden crear, editar y retirar
- * (lo exige SecurityConfig para los métodos distintos de GET en /api/libros/**).
+ * (lo exige SecurityConfig para los métodos distintos de GET en {@code /api/libros/**}).
  */
 @RestController
 @RequestMapping("/api/libros")

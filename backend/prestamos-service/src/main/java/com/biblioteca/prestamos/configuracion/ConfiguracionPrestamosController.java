@@ -21,7 +21,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * US18 (#154): consultar y modificar las reglas de préstamo. Solo ADMIN (regla /api/admin/** de
+ * US18 (#154): consultar y modificar las reglas de préstamo. Solo ADMIN (regla {@code /api/admin/**} de
  * SecurityConfig); la modificación además necesita el token CSRF en X-CSRF-TOKEN.
  */
 @RestController

@@ -11,7 +11,7 @@ import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
 import org.springframework.security.web.csrf.CsrfTokenRepository;
 
-/** Importaciones solo para bibliotecarios y administradores; este servicio no expone /internal/**. */
+/** Importaciones solo para bibliotecarios y administradores; este servicio no expone {@code /internal/**}. */
 @Configuration
 public class SecurityConfig {
 
