@@ -41,6 +41,8 @@ try {
     Comprobar ($resumen.estado -eq 'correcta') 'No conserva una ejecucion correcta.'
     Comprobar (Test-Path (Join-Path $web 'carga-10/estilos.css')) 'Faltan los recursos del HTML.'
     Comprobar (!(Test-Path (Join-Path $web 'carga-10/simulation.log'))) 'Se publico la salida binaria.'
+    Comprobar ((Get-Content (Join-Path $web 'index.html') -Raw) -notmatch 'informe-128.html') 'Se enlaza un informe que no existe.'
+    '<html>Informe de limites</html>' | Set-Content (Join-Path $web 'informe-128.html')
 
     & $script -Caso carga-25 -Modo Carga -CodigoMaven 1 -Usuarios 25 -Duracion 300
     $resumen=Get-Content (Join-Path $web 'carga-25/resumen.json') -Raw | ConvertFrom-Json
@@ -50,6 +52,7 @@ try {
     Comprobar (!(Test-Path (Join-Path $web 'carga-10/antiguo.txt'))) 'El caso anterior no se sustituyo.'
     Comprobar (Test-Path (Join-Path $web 'carga-25/index.html')) 'Se borro otro nivel de carga.'
     Comprobar ((Get-Content (Join-Path $web 'index.html') -Raw) -match 'carga-25/index.html') 'El indice no enlaza los casos conservados.'
+    Comprobar ((Get-Content (Join-Path $web 'index.html') -Raw) -match 'informe-128.html') 'Se pierde el enlace al informe de limites al guardar otro caso.'
 
     $estado.datosAgotados=1
     $estado | ConvertTo-Json | Set-Content (Join-Path $perf 'target/estado-ejecucion.json')

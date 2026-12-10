@@ -166,8 +166,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\bateria127.ps1 -Prueba Fal
 `-Prueba Todo` ejecuta las cuatro ejecuciones en orden. Cada una tiene una base
 nueva. Los cuatro ensayos se ejecutaron el 10 de diciembre de 2026. Resultados y
 comparacion en `docs/performance/LEEME.md`: 100000 libros incumplio el p99 de
-Prestar; los otros casos cumplieron sus criterios. Quedan revision e integracion
-y publicacion efectiva en Pages para completar la entrega.
+Prestar; los otros casos cumplieron sus criterios. La PR #183 esta integrada;
+queda publicacion efectiva en Pages para completar la entrega.
 
 - Resistencia: 50 usuarios simultaneos con los recorridos de #126, 60 s de
   calentamiento y 1800 s medidos. Cada visita hace login/logout; se deja terminar

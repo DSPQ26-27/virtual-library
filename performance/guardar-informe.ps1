@@ -100,6 +100,7 @@ $enlaces = @(Get-ChildItem -LiteralPath $raiz -Directory | Where-Object { $_.Nam
 @"
 <!doctype html><html lang="es"><meta charset="utf-8"><title>Rendimiento #126 y #127</title>
 <h1>Informes Gatling - #126 y #127</h1><p>Ultima ejecucion de cada caso. Resultados locales; no representan capacidad de produccion.</p>
+$(if (Test-Path -LiteralPath (Join-Path $raiz 'informe-128.html')) { '<p><a href="informe-128.html">#128: informe de limites, cuellos de botella y mejoras</a></p>' })
 <p>Consulta <a href="LEEME.md">las condiciones y la maquina</a>. Cada informe incluye errores, percentiles y peticiones por segundo.</p>
 <ul>$($enlaces -join "`n")</ul></html>
 "@ | Set-Content -LiteralPath (Join-Path $raiz 'index.html') -Encoding UTF8
