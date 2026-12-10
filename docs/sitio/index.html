@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Biblioteca Virtual · Documentación e informes</title>
+  <style>
+    body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: #1f2937; background: #f6f7fb; }
+    main { max-width: 880px; margin: 0 auto; padding: 48px 20px; }
+    h1 { margin: 0 0 8px; font-size: 2rem; }
+    p.intro { margin: 0 0 32px; color: #4b5563; line-height: 1.5; }
+    .tarjetas { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; }
+    a.tarjeta { display: block; padding: 20px; border: 1px solid #e5e7eb; border-radius: 12px; background: #fff; color: inherit; text-decoration: none; }
+    a.tarjeta:hover { border-color: #2563eb; box-shadow: 0 4px 14px rgba(37, 99, 235, .12); }
+    a.tarjeta h2 { margin: 0 0 6px; font-size: 1.1rem; color: #1d4ed8; }
+    a.tarjeta p { margin: 0; color: #4b5563; font-size: .95rem; line-height: 1.4; }
+    footer { margin-top: 40px; color: #6b7280; font-size: .9rem; }
+    footer a { color: #1d4ed8; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Biblioteca Virtual</h1>
+    <p class="intro">
+      Biblioteca universitaria con microservicios Spring Boot y React. Esta web se genera y se publica
+      automáticamente con GitHub Actions cada vez que se fusiona un cambio en la rama principal.
+    </p>
+
+    <div class="tarjetas">
+      <a class="tarjeta" href="doxygen/">
+        <h2>📘 Documentación del código</h2>
+        <p>Doxygen: arquitectura, contratos de la API, paquetes y clases del backend.</p>
+      </a>
+      <a class="tarjeta" href="pruebas/">
+        <h2>✅ Resultados de las pruebas</h2>
+        <p>Surefire: todos los tests del backend, por módulo y por clase.</p>
+      </a>
+      <a class="tarjeta" href="jacoco/">
+        <h2>📊 Cobertura de código</h2>
+        <p>JaCoCo: líneas y ramas cubiertas por los tests en todos los módulos.</p>
+      </a>
+      <a class="tarjeta" href="performance/">
+        <h2>⚡ Rendimiento</h2>
+        <p>Gatling: pruebas de carga, estrés, resistencia, escalabilidad y fallos.</p>
+      </a>
+    </div>
+
+    <footer>
+      Código fuente e instrucciones: <a href="https://github.com/DSPQ26-27/virtual-library">github.com/DSPQ26-27/virtual-library</a>
+    </footer>
+  </main>
+</body>
+</html>

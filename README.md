@@ -4,7 +4,8 @@
 **Proyecto académico — Universidad de Deusto**  
 **Metodología:** Agile / Scrum  
 **Equipo:** 4 integrantes  
-**Duración prevista:** 4 sprints de 2 semanas
+**Duración prevista:** 4 sprints de 2 semanas  
+**Documentación e informes:** https://dspq26-27.github.io/virtual-library/ (Doxygen, pruebas, cobertura y rendimiento)
 
 ### 1. Objetivo del proyecto
 
