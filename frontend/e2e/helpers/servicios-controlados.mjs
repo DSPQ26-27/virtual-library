@@ -48,7 +48,7 @@ export async function crearEnlaceServicio(destino) {
   };
 }
 
-/** Control local del ejecutor E2E; solo actúa sobre sus enlaces y exige un token aleatorio por ejecución. */
+/** Control local del ejecutor E2E; solo actúa sobre sus enlaces y procesos registrados y exige un token aleatorio por ejecución. */
 export async function crearControlServicios(enlaces) {
   const token = randomBytes(32).toString('hex');
   let pendiente = Promise.resolve();
@@ -59,8 +59,8 @@ export async function crearControlServicios(enlaces) {
       response.writeHead(401).end(JSON.stringify({ error: 'Control E2E no autorizado' }));
       return;
     }
-    const ruta = /^\/servicios\/(usuarios|catalogo|prestamos)\/(pausar|reanudar)$/.exec(request.url);
-    if (request.method !== 'POST' || !ruta || !Object.hasOwn(enlaces, ruta[1])) {
+    const ruta = /^\/servicios\/(usuarios|catalogo|prestamos)\/(pausar|reanudar|detener|arrancar)$/.exec(request.url);
+    if (request.method !== 'POST' || !ruta || !Object.hasOwn(enlaces, ruta[1]) || typeof enlaces[ruta[1]][ruta[2]] !== 'function') {
       response.writeHead(404).end(JSON.stringify({ error: 'Control E2E desconocido' }));
       return;
     }
@@ -68,9 +68,9 @@ export async function crearControlServicios(enlaces) {
     try {
       pendiente = pendiente.catch(() => {}).then(() => enlaces[servicio][accion]());
       await pendiente;
-      response.end(JSON.stringify({ servicio, disponible: accion === 'reanudar' }));
+      response.end(JSON.stringify({ servicio, disponible: accion === 'reanudar' || accion === 'arrancar' }));
     } catch {
-      response.writeHead(500).end(JSON.stringify({ error: 'No se pudo cambiar el enlace de pruebas' }));
+      response.writeHead(500).end(JSON.stringify({ error: 'No se pudo cambiar el servicio de pruebas' }));
     }
   });
   await new Promise((resolve, reject) => servidor.once('error', reject).listen(0, '127.0.0.1', resolve));

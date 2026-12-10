@@ -1,4 +1,4 @@
-import { randomBytes, randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID, randomInt } from 'node:crypto';
 import { execFileSync, spawn } from 'node:child_process';
 import { createServer } from 'node:net';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -20,15 +20,27 @@ const enlaces = [];
 let containerId;
 let control;
 function docker(args) { return execFileSync('docker', args, { encoding: 'utf8', timeout: 120_000 }).trim(); }
+const puertosElegidos = new Set();
 async function port() {
-  const server = createServer();
-  await new Promise((resolve, reject) => server.once('error', reject).listen(0, '127.0.0.1', resolve));
-  const value = server.address().port;
-  await new Promise((resolve) => server.close(resolve));
-  return value;
+  // Fuera del rango efímero: las conexiones salientes no ocupan el puerto antes de arrancar Java.
+  for (let intento = 0; intento < 50; intento++) {
+    const value = randomInt(20000, 30000);
+    if (puertosElegidos.has(value)) continue;
+    const server = createServer();
+    try {
+      await new Promise((resolve, reject) => server.once('error', reject).listen(value, '127.0.0.1', resolve));
+      await new Promise(resolve => server.close(resolve));
+      puertosElegidos.add(value);
+      return value;
+    } catch (error) {
+      if (error.code !== 'EADDRINUSE') throw error;
+    }
+  }
+  throw new Error('No se encontró un puerto libre para el entorno E2E');
 }
 function start(command, args, options) {
   const child = spawn(command, args, { ...options, stdio: ['ignore', 'pipe', 'pipe'], shell: process.platform === 'win32' && command.endsWith('.cmd') });
+  child.reiniciar = () => start(command, args, options);
   child.startupOutput = '';
   child.on('error', error => { child.startupError = error; });
   for (const stream of [child.stdout, child.stderr]) stream.on('data', chunk => {
@@ -117,13 +129,27 @@ try {
     SPRING_DATASOURCE_USERNAME: ROLES.usuarios[0], SPRING_DATASOURCE_PASSWORD: ROLES.usuarios[1] } });
   await ready(`http://127.0.0.1:${usuariosPort}/actuator/health`, usuarios, /Started UsuariosApplication/);
   // Perfil dev de Préstamos: circulación de las copias 1-4 del perfil dev de Catálogo.
-  const prestamos = start(mvn, [repo, '-pl', 'prestamos-service', '-am', 'spring-boot:run', '-q'], { cwd: backend, env: {
+  let prestamos = start(mvn, [repo, '-pl', 'prestamos-service', '-am', 'spring-boot:run', '-q'], { cwd: backend, env: {
     ...common, SERVER_PORT: String(prestamosPort), SPRING_PROFILES_ACTIVE: 'dev',
     SPRING_DATASOURCE_URL: `${jdbc}?currentSchema=prestamos`,
     SPRING_DATASOURCE_USERNAME: ROLES.prestamos[0], SPRING_DATASOURCE_PASSWORD: ROLES.prestamos[1],
     PRESTAMOS_DB_PASSWORD: ROLES.prestamos[1], SPRING_JPA_SHOW_SQL: 'false', AVISOS_INTERVALO: '1s',
     SERVICIOS_USUARIOS_URL: usuariosEnlace.url, SERVICIOS_CATALOGO_URL: catalogoEnlace.url } });
   await ready(`http://127.0.0.1:${prestamosPort}/actuator/health`, prestamos, /Started PrestamosApplication/);
+  // Solo controla el proceso hijo de este entorno; mantiene el puerto, configuración y base.
+  prestamosEnlace.detener = async () => {
+    stop(prestamos);
+    for (let i = 0; i < 100; i++) {
+      if (prestamos.exitCode !== null || prestamos.signalCode !== null) return;
+      await delay(100);
+    }
+    throw new Error('No terminó el proceso de Préstamos E2E');
+  };
+  prestamosEnlace.arrancar = async () => {
+    if (prestamos.exitCode === null && prestamos.signalCode === null) return;
+    prestamos = prestamos.reiniciar();
+    await ready(`http://127.0.0.1:${prestamosPort}/actuator/health`, prestamos, /Started PrestamosApplication/);
+  };
   // Perfil dev de Catálogo: los libros 1-4 y las copias 1-4 que corresponden a la circulación de Préstamos.
   const catalogo = start(mvn, [repo, '-pl', 'catalogo-service', '-am', 'spring-boot:run', '-q'], { cwd: backend, env: {
     ...common, SERVER_PORT: String(catalogoPort), SPRING_PROFILES_ACTIVE: 'dev',
@@ -148,8 +174,8 @@ try {
   // sincronización interna de Catálogo (la misma que usa la importación).
   execFileSync('docker', ['exec', '-i', containerId, 'psql', '-X', '-v', 'ON_ERROR_STOP=1', '-U', ROLES.catalogo[0], '-d', DB], {
     input: `INSERT INTO libros (titulo, autor, categoria) SELECT 'E2E Pagina ' || lpad(i::text, 2, '0'), 'Autor E2E', 'Categoria E2E' FROM generate_series(1, 25) i;
-INSERT INTO libros (titulo, autor, categoria) VALUES ('E2E Prestamo', 'Autor E2E', 'Categoria E2E'), ('E2E FIFO', 'Autor E2E', 'Categoria E2E');
-INSERT INTO ejemplares (libro_id, codigo) SELECT id, 'COPIA-' || id FROM libros WHERE titulo IN ('E2E Prestamo', 'E2E FIFO');`, stdio: ['pipe', 'inherit', 'inherit'] });
+INSERT INTO libros (titulo, autor, categoria) VALUES ('E2E Prestamo', 'Autor E2E', 'Categoria E2E'), ('E2E FIFO', 'Autor E2E', 'Categoria E2E'), ('E2E Recuperacion', 'Autor E2E', 'Categoria E2E');
+INSERT INTO ejemplares (libro_id, codigo) SELECT id, 'COPIA-' || id FROM libros WHERE titulo IN ('E2E Prestamo', 'E2E FIFO', 'E2E Recuperacion');`, stdio: ['pipe', 'inherit', 'inherit'] });
   const sincronizacion = await fetch(`http://127.0.0.1:${catalogoPort}/internal/importacion/sincronizacion`, {
     method: 'POST', headers: { 'X-Internal-Token': common.INTERNAL_TOKEN }, signal: AbortSignal.timeout(30_000) });
   if (!sincronizacion.ok) throw new Error(`Sincronización de circulación fallida: HTTP ${sincronizacion.status}`);

@@ -76,3 +76,5 @@ Total: **546 casos JUnit**, sin fallos, errores ni omisiones. Los 515 métodos d
 También se ejecutó `test` de forma independiente desde la carpeta de cada uno de los seis módulos, tras instalar el padre y comun-seguridad: **las seis ejecuciones terminaron en BUILD SUCCESS**. Los logs locales quedan en `output/tests-114*.log` (no se versionan). Los HTML completos se regeneran en target y los publica CI como artefactos.
 
 El refuerzo posterior de reglas y la nueva medición se documentan en [cobertura #116](cobertura-116.md).
+
+Las comprobaciones de concurrencia, seguridad y reinicio real están en [refuerzo #117](concurrencia-seguridad-recuperacion-117.md).
