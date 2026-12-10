@@ -1,8 +1,38 @@
-param([switch]$Catalogo)
+param(
+    [ValidatePattern('^[A-Za-z_$][A-Za-z0-9_$]*(\.[A-Za-z_$][A-Za-z0-9_$]*)*$')]
+    [string]$Simulacion,
+    [switch]$ImportarCatalogo,
+    [switch]$PrepararUsuarios,
+    [switch]$PrepararDatos,
+    [ValidateSet('Manual','Smoke','Carga','Estres')][string]$Modo='Manual',
+    [ValidateRange(1,50)][int]$Usuarios=10,
+    [ValidateRange(30,1800)][int]$Duracion=300,
+    [ValidatePattern('^(smoke|carga-[0-9]+|estres)$')][string]$Caso
+)
 $ErrorActionPreference = 'Stop'
+$Modo = switch ($Modo) { 'Smoke' {'Smoke'}; 'Carga' {'Carga'}; 'Estres' {'Estres'}; default {'Manual'} }
+if ($Modo -ne 'Manual') {
+    $PrepararDatos=$true
+    $Simulacion=if ($Modo -eq 'Estres') {'EstresSimulation'} else {'BibliotecaSimulation'}
+    $casoEsperado=switch ($Modo) { 'Smoke' {'smoke'}; 'Carga' {"carga-$Usuarios"}; 'Estres' {'estres'} }
+    if ($Caso -and $Caso -ne $casoEsperado) { throw 'El nombre del caso no coincide con la prueba seleccionada.' }
+    $Caso=$casoEsperado
+    if ($Modo -eq 'Estres') {
+        if (!$PSBoundParameters.ContainsKey('Duracion')) { $Duracion=1800 }
+        if ($Duracion -lt 180) { throw 'El estres requiere al menos 180 segundos para calentar y observar la subida continua.' }
+    }
+}
+if ($Modo -ne 'Estres' -and $Duracion -gt 600) { throw 'Carga y smoke admiten como maximo 600 segundos.' }
+$cantidadEstudiantes=if ($Modo -eq 'Estres') {2100} else {500}
 Set-Location $PSScriptRoot
+$env:BIBLIOTECA_PERF_MODO=$Modo
+$env:BIBLIOTECA_PERF_USUARIOS=[string]$Usuarios
+$env:BIBLIOTECA_PERF_DURACION=[string]$Duracion
 $env:BIBLIOTECA_PERF_PROJECT = 'biblioteca-perf-' + [guid]::NewGuid().ToString('N')
 $env:PERF_DB_PASSWORD = [guid]::NewGuid().ToString('N')
+foreach ($servicio in @('USUARIOS', 'CATALOGO', 'PRESTAMOS', 'IMPORTACION')) {
+    Set-Item "Env:PERF_${servicio}_PASSWORD" ([guid]::NewGuid().ToString('N'))
+}
 $env:PERF_JWT_SECRET = [guid]::NewGuid().ToString('N') + [guid]::NewGuid().ToString('N')
 $env:PERF_INTERNAL_TOKEN = [guid]::NewGuid().ToString('N')
 $listener = [System.Net.Sockets.TcpListener]::new([System.Net.IPAddress]::Loopback, 0)
@@ -11,8 +41,6 @@ try {
     $env:PERF_HTTP_PORT = [string]$listener.LocalEndpoint.Port
 } finally { $listener.Stop() }
 $env:BIBLIOTECA_PERF_URL = "http://127.0.0.1:$env:PERF_HTTP_PORT"
-$env:BIBLIOTECA_PERF_EMAIL = 'perf-' + [guid]::NewGuid().ToString('N') + '@example.test'
-$env:BIBLIOTECA_PERF_PASSWORD = [guid]::NewGuid().ToString('N')
 $project = $env:BIBLIOTECA_PERF_PROJECT
 $gatlingArgs = @()
 try {
@@ -33,35 +61,66 @@ try {
     Push-Location ../backend
     try { & mvn '-DskipTests' package; if ($LASTEXITCODE -ne 0) { throw 'No se pudo construir el backend.' } }
     finally { Pop-Location }
-    & docker compose -p $project -f compose.yml up -d --build
-    if ($LASTEXITCODE -ne 0) { throw 'No se pudo arrancar el entorno aislado.' }
-    $ready = $false
-    $arranques = @{ prestamos = 'Started PrestamosApplication'; usuarios = 'Started UsuariosApplication'; catalogo = 'Started CatalogoApplication'; gateway = 'Started GatewayApplication' }
-    for ($i = 0; $i -lt 90; $i++) {
-        $pendientes = @($arranques.Keys | Where-Object {
-            (& docker logs "$project-$_-1" 2>&1 | Out-String) -notmatch $arranques[$_] })
-        if ($pendientes.Count -eq 0) { $ready = $true; break }
-        Start-Sleep -Seconds 2
+    & docker compose -p $project -f compose.yml up -d --build --wait --wait-timeout 240
+    if ($LASTEXITCODE -ne 0) { throw 'No se pudo arrancar el entorno aislado con todos los servicios saludables.' }
+    & powershell -NoProfile -NonInteractive -File .\verificar-entorno.ps1
+    if ($LASTEXITCODE -ne 0) { throw 'No se pudo verificar el entorno de rendimiento.' }
+    foreach ($archivo in @('datos-smoke.json','catalogo.json','usuarios.csv','prestamos.json','casos.json','estado-ejecucion.json','integridad.json','estres.json')) {
+        $ruta = Join-Path $PSScriptRoot "target/$archivo"
+        if (Test-Path -LiteralPath $ruta) { Remove-Item -LiteralPath $ruta }
     }
-    if (!$ready) { throw 'El backend no terminó de arrancar.' }
-    if ($Catalogo) {
-        foreach ($count in @(1000, 5000, 10000)) {
-            & powershell -NoProfile -ExecutionPolicy Bypass -File .\cargar-datos.ps1 -Libros $count
-            if ($LASTEXITCODE -ne 0) { throw "Falló la preparación de $count libros." }
-            $env:BIBLIOTECA_PERF_LIBROS = "$count"
-            foreach ($users in @(1, 5, 10)) {
-                $env:BIBLIOTECA_PERF_USUARIOS = "$users"
-                Write-Host "Etapa: $count libros, $users usuarios."
-                & mvn gatling:test '-Dgatling.simulationClass=com.biblioteca.performance.CatalogoSimulation' "-Dgatling.runDescription=libros-$count-usuarios-$users" @gatlingArgs
-                if ($LASTEXITCODE -ne 0) { throw "Etapa fallida: $count libros, $users usuarios. Progresión detenida." }
+    if ($ImportarCatalogo -or $PrepararUsuarios -or $PrepararDatos) {
+        & powershell -NoProfile -NonInteractive -File .\importar-catalogo.ps1
+        if ($LASTEXITCODE -ne 0) { throw 'No se pudo importar y verificar el catalogo.' }
+    }
+    if ($PrepararUsuarios -or $PrepararDatos) {
+        & powershell -NoProfile -NonInteractive -File .\preparar-usuarios.ps1 -Cantidad $cantidadEstudiantes
+        if ($LASTEXITCODE -ne 0) { throw 'No se pudieron crear y verificar los estudiantes.' }
+    }
+    if ($PrepararDatos) {
+        & powershell -NoProfile -NonInteractive -File .\preparar-prestamos.ps1 -CantidadUsuarios $cantidadEstudiantes
+        if ($LASTEXITCODE -ne 0) { throw 'No se pudieron preparar y verificar los prestamos e historial.' }
+    }
+    Write-Host "Entorno preparado: $env:BIBLIOTECA_PERF_URL"
+    if ($Simulacion) {
+        # Los modos #126 seleccionan la misma clase con distinta inyeccion.
+        if ($Simulacion -notmatch '\.') { $Simulacion = "com.biblioteca.performance.$Simulacion" }
+        if ($Modo -ne 'Manual') {
+            $crudos = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot 'target/gatling'))
+            if ((Split-Path $crudos -Parent) -ne (Join-Path $PSScriptRoot 'target')) { throw 'Ruta de limpieza no permitida.' }
+            if (Test-Path -LiteralPath $crudos) {
+                $contenido=@((Get-Item -LiteralPath $crudos)) + @(Get-ChildItem -LiteralPath $crudos -Recurse -Force)
+                if (@($contenido | Where-Object { $_.Attributes -band [IO.FileAttributes]::ReparsePoint }).Count) { throw 'La salida contiene enlaces inesperados.' }
+                Remove-Item -LiteralPath $crudos -Recurse -Force
             }
         }
+        $preferencia=$ErrorActionPreference
+        try {
+            $ErrorActionPreference='Continue'
+            & mvn gatling:test "-Dgatling.simulationClass=$Simulacion" "-Dgatling.runDescription=$Caso" @gatlingArgs 2>&1 |
+                Tee-Object -FilePath (Join-Path $PSScriptRoot 'target/gatling.log')
+            $codigoPrueba=$LASTEXITCODE
+        } finally { $ErrorActionPreference=$preferencia }
+        if ($Modo -ne 'Manual') {
+            & powershell -NoProfile -NonInteractive -File .\comprobar-integridad.ps1
+            $integridadComprobada=$LASTEXITCODE -eq 0
+            & powershell -NoProfile -NonInteractive -File .\guardar-informe.ps1 -Caso $Caso -Modo $Modo -CodigoMaven $codigoPrueba -Usuarios $Usuarios -Duracion $Duracion
+            if ($LASTEXITCODE -ne 0) { throw 'No se pudo conservar y verificar el informe Gatling.' }
+            $resumen=Get-Content -LiteralPath (Join-Path $PSScriptRoot "../docs/performance/$Caso/resumen.json") -Raw | ConvertFrom-Json
+            if ($resumen.estado -eq 'invalida') { throw 'La ejecucion no es valida: revisar datos, usuarios operativos y visitas sin terminar en el resumen.' }
+            if (!$integridadComprobada -or !$resumen.integridad.correcta) { throw 'No se pudo confirmar la integridad final. Consultar el informe conservado.' }
+        }
+        if ($Modo -eq 'Estres' -and $codigoPrueba -eq 0) {
+            if ($resumen.estado -eq 'degradacion-detectada') { Write-Host "Estres completado: $($resumen.estres.degradacionConfirmada | ConvertTo-Json -Compress)" }
+            else { Write-Warning 'Se ha alcanzado el maximo previsto sin confirmar degradacion. Consultar el informe; no se ha determinado la capacidad limite.' }
+        }
+        if ($codigoPrueba -ne 0) { throw "La simulacion $Simulacion incumple sus comprobaciones. Consultar el informe conservado." }
     } else {
-        & mvn gatling:test '-Dgatling.simulationClass=com.biblioteca.performance.SesionInicialSimulation' @gatlingArgs
-        if ($LASTEXITCODE -ne 0) { throw 'La simulación o su verificación han fallado.' }
+        Write-Host 'No se ha ejecutado ninguna simulacion Gatling.'
+        Read-Host 'Pulsa Enter cuando quieras cerrar el entorno temporal' | Out-Null
     }
 } finally {
-    & docker compose -p $project -f compose.yml down --rmi local
+    & docker compose -p $project -f compose.yml down --rmi local --volumes
     if ($LASTEXITCODE -ne 0) { Write-Warning "No se pudo limpiar el proyecto exclusivo $project." }
-    Remove-Item Env:BIBLIOTECA_PERF_PROJECT, Env:BIBLIOTECA_PERF_URL, Env:BIBLIOTECA_PERF_EMAIL, Env:BIBLIOTECA_PERF_PASSWORD, Env:BIBLIOTECA_PERF_LIBROS, Env:BIBLIOTECA_PERF_USUARIOS, Env:PERF_DB_PASSWORD, Env:PERF_JWT_SECRET, Env:PERF_INTERNAL_TOKEN, Env:PERF_HTTP_PORT -ErrorAction SilentlyContinue
+    Remove-Item Env:BIBLIOTECA_PERF_MODO, Env:BIBLIOTECA_PERF_USUARIOS, Env:BIBLIOTECA_PERF_DURACION, Env:BIBLIOTECA_PERF_PROJECT, Env:BIBLIOTECA_PERF_URL, Env:PERF_DB_PASSWORD, Env:PERF_USUARIOS_PASSWORD, Env:PERF_CATALOGO_PASSWORD, Env:PERF_PRESTAMOS_PASSWORD, Env:PERF_IMPORTACION_PASSWORD, Env:PERF_JWT_SECRET, Env:PERF_INTERNAL_TOKEN, Env:PERF_HTTP_PORT -ErrorAction SilentlyContinue
 }

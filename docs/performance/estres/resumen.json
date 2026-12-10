@@ -1,0 +1,1874 @@
+﻿{
+    "usuariosSimultaneos":  null,
+    "commit":  "073f9445e5f714b8f316af76d535cd0108be1041",
+    "codigoMaven":  0,
+    "erroresPorcentaje":  0.0007,
+    "segundosMedidosConfigurados":  1740,
+    "fecha":  "2026-12-10T11:38:30.0907348+01:00",
+    "condiciones":  "Local, 100000 libros, 2100 estudiantes, 2000 cuentas elegibles y un bibliotecario; sin limites individuales de CPU/RAM. No es capacidad de produccion.",
+    "estado":  "degradacion-detectada",
+    "ejecucion":  {
+                      "datosAgotados":  0,
+                      "cuarentena":  1,
+                      "visitasMedidas":  49547,
+                      "smokeTerminado":  false,
+                      "visitasTerminadas":  49547,
+                      "enUso":  0
+                  },
+    "cambiosPendientes":  [
+                              " M docs/GUIA-TESTING-Y-CI-CD.md",
+                              " M performance/Dockerfile",
+                              " M performance/README.md",
+                              " D performance/cargar-datos.ps1",
+                              " M performance/compose.yml",
+                              " M performance/ejecutar.ps1",
+                              " M performance/pom.xml",
+                              " D performance/src/test/java/com/biblioteca/performance/CatalogoSimulation.java",
+                              " M performance/src/test/java/com/biblioteca/performance/EntornoSeguro.java",
+                              " D performance/src/test/java/com/biblioteca/performance/SesionInicialSimulation.java",
+                              " M performance/verificar-entorno.ps1",
+                              "?? .github/workflows/performance-pages.yml",
+                              "?? docs/performance/",
+                              "?? performance/bateria.ps1",
+                              "?? performance/comprobar-integridad.ps1",
+                              "?? performance/comprobar-integridad.sql",
+                              "?? performance/datos-prestamos.sql",
+                              "?? performance/guardar-informe.ps1",
+                              "?? performance/importar-catalogo.ps1",
+                              "?? performance/preparar-prestamos.ps1",
+                              "?? performance/preparar-usuarios.ps1",
+                              "?? performance/src/test/java/com/biblioteca/performance/BibliotecaSimulation.java",
+                              "?? performance/src/test/java/com/biblioteca/performance/ControlEstres.java",
+                              "?? performance/src/test/java/com/biblioteca/performance/ControlEstresTest.java",
+                              "?? performance/src/test/java/com/biblioteca/performance/DatosPrueba.java",
+                              "?? performance/src/test/java/com/biblioteca/performance/DatosPruebaTest.java",
+                              "?? performance/src/test/java/com/biblioteca/performance/EstresSimulation.java",
+                              "?? performance/src/test/java/com/biblioteca/performance/Recorridos.java",
+                              "?? performance/src/test/powershell/",
+                              "?? performance/src/test/resources/"
+                          ],
+    "p95GlobalMs":  176,
+    "errores":  1,
+    "p99GlobalMs":  885,
+    "modo":  "Estres",
+    "integridad":  {
+                       "correcta":  true,
+                       "comprobaciones":  {
+                                              "prestamosDuplicados":  0,
+                                              "limitesSuperados":  0,
+                                              "estadosIncoherentes":  0,
+                                              "esperasDuplicadas":  0,
+                                              "referenciasHuerfanas":  0,
+                                              "replicasPendientes":  0,
+                                              "outboxPendiente":  0
+                                          }
+                   },
+    "caso":  "estres",
+    "metricas":  "Globales incluyen calentamiento y finalizacion. Consultar etapas.html: muestra los intervalos y las operaciones del estres continuo.",
+    "estres":  {
+                   "modelo":  "usuarios-continuos",
+                   "usuariosPorSegundo":  1,
+                   "duracionMaximaSegundos":  1800,
+                   "segundosPorIntervalo":  120,
+                   "cuentasPreparadas":  2000,
+                   "calentamientoSegundos":  60,
+                   "usuariosMaximosReales":  1200,
+                   "estado":  "degradacion-detectada",
+                   "motivoInvalidez":  null,
+                   "primeraRespuestaFallida":  {
+                                                   "ms":  8,
+                                                   "segundosDesdeInicio":  731,
+                                                   "operacion":  "Buscar",
+                                                   "codigoHttp":  200
+                                               },
+                   "primerIncumplimiento":  {
+                                                "etapa":  "Intervalo-002",
+                                                "usuariosObjetivo":  241,
+                                                "usuariosTrabajando":  241,
+                                                "segundosDesdeInicio":  240,
+                                                "operacion":  "Prestar",
+                                                "metrica":  "p99Ms",
+                                                "valor":  1068.0,
+                                                "limite":  1000.0,
+                                                "muestras":  165
+                                            },
+                   "degradacionConfirmada":  {
+                                                 "etapa":  "Intervalo-010",
+                                                 "usuariosObjetivo":  1201,
+                                                 "usuariosTrabajando":  1200,
+                                                 "segundosDesdeInicio":  1200,
+                                                 "operacion":  "Renovar",
+                                                 "metrica":  "p99Ms",
+                                                 "valor":  1501.0,
+                                                 "limite":  1000.0,
+                                                 "muestras":  457
+                                             },
+                   "etapas":  [
+                                  {
+                                      "errores":  0,
+                                      "erroresPorcentaje":  0.0,
+                                      "p99Ms":  67,
+                                      "tiposError":  {
+
+                                                     },
+                                      "peticiones":  3117,
+                                      "p95Ms":  33,
+                                      "muestrasSuficientesP95":  true,
+                                      "muestrasSuficientesP99YErrores":  true,
+                                      "etapa":  "Intervalo-001",
+                                      "usuariosObjetivo":  181,
+                                      "usuariosMaximosReales":  180,
+                                      "segundos":  120,
+                                      "peticionesPorSegundo":  25.975,
+                                      "operaciones":  {
+                                                          "CSRF inicial":  {
+                                                                               "errores":  0,
+                                                                               "erroresPorcentaje":  0.0,
+                                                                               "p99Ms":  10,
+                                                                               "tiposError":  {
+
+                                                                                              },
+                                                                               "peticiones":  120,
+                                                                               "p95Ms":  9,
+                                                                               "muestrasSuficientesP95":  true,
+                                                                               "muestrasSuficientesP99YErrores":  true
+                                                                           },
+                                                          "Login":  {
+                                                                        "errores":  0,
+                                                                        "erroresPorcentaje":  0.0,
+                                                                        "p99Ms":  74,
+                                                                        "tiposError":  {
+
+                                                                                       },
+                                                                        "peticiones":  120,
+                                                                        "p95Ms":  70,
+                                                                        "muestrasSuficientesP95":  true,
+                                                                        "muestrasSuficientesP99YErrores":  true
+                                                                    },
+                                                          "CSRF autenticado":  {
+                                                                                   "errores":  0,
+                                                                                   "erroresPorcentaje":  0.0,
+                                                                                   "p99Ms":  6,
+                                                                                   "tiposError":  {
+
+                                                                                                  },
+                                                                                   "peticiones":  120,
+                                                                                   "p95Ms":  6,
+                                                                                   "muestrasSuficientesP95":  true,
+                                                                                   "muestrasSuficientesP99YErrores":  true
+                                                                               },
+                                                          "Detalle":  {
+                                                                          "errores":  0,
+                                                                          "erroresPorcentaje":  0.0,
+                                                                          "p99Ms":  11,
+                                                                          "tiposError":  {
+
+                                                                                         },
+                                                                          "peticiones":  776,
+                                                                          "p95Ms":  9,
+                                                                          "muestrasSuficientesP95":  true,
+                                                                          "muestrasSuficientesP99YErrores":  true
+                                                                      },
+                                                          "Espera":  {
+                                                                         "errores":  0,
+                                                                         "erroresPorcentaje":  0.0,
+                                                                         "p99Ms":  38,
+                                                                         "tiposError":  {
+
+                                                                                        },
+                                                                         "peticiones":  104,
+                                                                         "p95Ms":  31,
+                                                                         "muestrasSuficientesP95":  true,
+                                                                         "muestrasSuficientesP99YErrores":  true
+                                                                     },
+                                                          "Buscar":  {
+                                                                         "errores":  0,
+                                                                         "erroresPorcentaje":  0.0,
+                                                                         "p99Ms":  19,
+                                                                         "tiposError":  {
+
+                                                                                        },
+                                                                         "peticiones":  817,
+                                                                         "p95Ms":  14,
+                                                                         "muestrasSuficientesP95":  true,
+                                                                         "muestrasSuficientesP99YErrores":  true
+                                                                     },
+                                                          "Preparar devolucion":  {
+                                                                                      "errores":  0,
+                                                                                      "erroresPorcentaje":  0.0,
+                                                                                      "p99Ms":  44,
+                                                                                      "tiposError":  {
+
+                                                                                                     },
+                                                                                      "peticiones":  94,
+                                                                                      "p95Ms":  33,
+                                                                                      "muestrasSuficientesP95":  true,
+                                                                                      "muestrasSuficientesP99YErrores":  false
+                                                                                  },
+                                                          "Mis prestamos":  {
+                                                                                "errores":  0,
+                                                                                "erroresPorcentaje":  0.0,
+                                                                                "p99Ms":  21,
+                                                                                "tiposError":  {
+
+                                                                                               },
+                                                                                "peticiones":  287,
+                                                                                "p95Ms":  17,
+                                                                                "muestrasSuficientesP95":  true,
+                                                                                "muestrasSuficientesP99YErrores":  true
+                                                                            },
+                                                          "Renovar":  {
+                                                                          "errores":  0,
+                                                                          "erroresPorcentaje":  0.0,
+                                                                          "p99Ms":  29,
+                                                                          "tiposError":  {
+
+                                                                                         },
+                                                                          "peticiones":  90,
+                                                                          "p95Ms":  23,
+                                                                          "muestrasSuficientesP95":  true,
+                                                                          "muestrasSuficientesP99YErrores":  false
+                                                                      },
+                                                          "Prestar":  {
+                                                                          "errores":  0,
+                                                                          "erroresPorcentaje":  0.0,
+                                                                          "p99Ms":  58,
+                                                                          "tiposError":  {
+
+                                                                                         },
+                                                                          "peticiones":  201,
+                                                                          "p95Ms":  43,
+                                                                          "muestrasSuficientesP95":  true,
+                                                                          "muestrasSuficientesP99YErrores":  true
+                                                                      },
+                                                          "Devolver":  {
+                                                                           "errores":  0,
+                                                                           "erroresPorcentaje":  0.0,
+                                                                           "p99Ms":  40,
+                                                                           "tiposError":  {
+
+                                                                                          },
+                                                                           "peticiones":  92,
+                                                                           "p95Ms":  24,
+                                                                           "muestrasSuficientesP95":  true,
+                                                                           "muestrasSuficientesP99YErrores":  false
+                                                                       },
+                                                          "Limpieza espera":  {
+                                                                                  "errores":  0,
+                                                                                  "erroresPorcentaje":  0.0,
+                                                                                  "p99Ms":  1294,
+                                                                                  "tiposError":  {
+
+                                                                                                 },
+                                                                                  "peticiones":  99,
+                                                                                  "p95Ms":  24,
+                                                                                  "muestrasSuficientesP95":  true,
+                                                                                  "muestrasSuficientesP99YErrores":  false
+                                                                              },
+                                                          "Limpieza devolucion":  {
+                                                                                      "errores":  0,
+                                                                                      "erroresPorcentaje":  0.0,
+                                                                                      "p99Ms":  31,
+                                                                                      "tiposError":  {
+
+                                                                                                     },
+                                                                                      "peticiones":  197,
+                                                                                      "p95Ms":  22,
+                                                                                      "muestrasSuficientesP95":  true,
+                                                                                      "muestrasSuficientesP99YErrores":  true
+                                                                                  }
+                                                      }
+                                  },
+                                  {
+                                      "errores":  0,
+                                      "erroresPorcentaje":  0.0,
+                                      "p99Ms":  65,
+                                      "tiposError":  {
+
+                                                     },
+                                      "peticiones":  5787,
+                                      "p95Ms":  21,
+                                      "muestrasSuficientesP95":  true,
+                                      "muestrasSuficientesP99YErrores":  true,
+                                      "etapa":  "Intervalo-002",
+                                      "usuariosObjetivo":  301,
+                                      "usuariosMaximosReales":  300,
+                                      "segundos":  120,
+                                      "peticionesPorSegundo":  48.225,
+                                      "operaciones":  {
+                                                          "Detalle":  {
+                                                                          "errores":  0,
+                                                                          "erroresPorcentaje":  0.0,
+                                                                          "p99Ms":  9,
+                                                                          "tiposError":  {
+
+                                                                                         },
+                                                                          "peticiones":  1600,
+                                                                          "p95Ms":  8,
+                                                                          "muestrasSuficientesP95":  true,
+                                                                          "muestrasSuficientesP99YErrores":  true
+                                                                      },
+                                                          "Prestar":  {
+                                                                          "errores":  0,
+                                                                          "erroresPorcentaje":  0.0,
+                                                                          "p99Ms":  41,
+                                                                          "tiposError":  {
+
+                                                                                         },
+                                                                          "peticiones":  381,
+                                                                          "p95Ms":  27,
+                                                                          "muestrasSuficientesP95":  true,
+                                                                          "muestrasSuficientesP99YErrores":  true
+                                                                      },
+                                                          "Mis prestamos":  {
+                                                                                "errores":  0,
+                                                                                "erroresPorcentaje":  0.0,
+                                                                                "p99Ms":  18,
+                                                                                "tiposError":  {
+
+                                                                                               },
+                                                                                "peticiones":  542,
+                                                                                "p95Ms":  12,
+                                                                                "muestrasSuficientesP95":  true,
+                                                                                "muestrasSuficientesP99YErrores":  true
+                                                                            },
+                                                          "Renovar":  {
+                                                                          "errores":  0,
+                                                                          "erroresPorcentaje":  0.0,
+                                                                          "p99Ms":  24,
+                                                                          "tiposError":  {
+
+                                                                                         },
+                                                                          "peticiones":  170,
+                                                                          "p95Ms":  18,
+                                                                          "muestrasSuficientesP95":  true,
+                                                                          "muestrasSuficientesP99YErrores":  true
+                                                                      },
+                                                          "CSRF inicial":  {
+                                                                               "errores":  0,
+                                                                               "erroresPorcentaje":  0.0,
+                                                                               "p99Ms":  9,
+                                                                               "tiposError":  {
+
+                                                                                              },
+                                                                               "peticiones":  120,
+                                                                               "p95Ms":  8,
+                                                                               "muestrasSuficientesP95":  true,
+                                                                               "muestrasSuficientesP99YErrores":  true
+                                                                           },
+                                                          "Espera":  {
+                                                                         "errores":  0,
+                                                                         "erroresPorcentaje":  0.0,
+                                                                         "p99Ms":  785,
+                                                                         "tiposError":  {
+
+                                                                                        },
+                                                                         "peticiones":  198,
+                                                                         "p95Ms":  24,
+                                                                         "muestrasSuficientesP95":  true,
+                                                                         "muestrasSuficientesP99YErrores":  true
+                                                                     },
+                                                          "Buscar":  {
+                                                                         "errores":  0,
+                                                                         "erroresPorcentaje":  0.0,
+                                                                         "p99Ms":  12,
+                                                                         "tiposError":  {
+
+                                                                                        },
+                                                                         "peticiones":  1631,
+                                                                         "p95Ms":  11,
+                                                                         "muestrasSuficientesP95":  true,
+                                                                         "muestrasSuficientesP99YErrores":  true
+                                                                     },
+                                                          "Login":  {
+                                                                        "errores":  0,
+                                                                        "erroresPorcentaje":  0.0,
+                                                                        "p99Ms":  86,
+                                                                        "tiposError":  {
+
+                                                                                       },
+                                                                        "peticiones":  120,
+                                                                        "p95Ms":  68,
+                                                                        "muestrasSuficientesP95":  true,
+                                                                        "muestrasSuficientesP99YErrores":  true
+                                                                    },
+                                                          "CSRF autenticado":  {
+                                                                                   "errores":  0,
+                                                                                   "erroresPorcentaje":  0.0,
+                                                                                   "p99Ms":  5,
+                                                                                   "tiposError":  {
+
+                                                                                                  },
+                                                                                   "peticiones":  120,
+                                                                                   "p95Ms":  4,
+                                                                                   "muestrasSuficientesP95":  true,
+                                                                                   "muestrasSuficientesP99YErrores":  true
+                                                                               },
+                                                          "Devolver":  {
+                                                                           "errores":  0,
+                                                                           "erroresPorcentaje":  0.0,
+                                                                           "p99Ms":  224,
+                                                                           "tiposError":  {
+
+                                                                                          },
+                                                                           "peticiones":  166,
+                                                                           "p95Ms":  16,
+                                                                           "muestrasSuficientesP95":  true,
+                                                                           "muestrasSuficientesP99YErrores":  true
+                                                                       },
+                                                          "Preparar devolucion":  {
+                                                                                      "errores":  0,
+                                                                                      "erroresPorcentaje":  0.0,
+                                                                                      "p99Ms":  1106,
+                                                                                      "tiposError":  {
+
+                                                                                                     },
+                                                                                      "peticiones":  172,
+                                                                                      "p95Ms":  26,
+                                                                                      "muestrasSuficientesP95":  true,
+                                                                                      "muestrasSuficientesP99YErrores":  true
+                                                                                  },
+                                                          "Limpieza espera":  {
+                                                                                  "errores":  0,
+                                                                                  "erroresPorcentaje":  0.0,
+                                                                                  "p99Ms":  745,
+                                                                                  "tiposError":  {
+
+                                                                                                 },
+                                                                                  "peticiones":  195,
+                                                                                  "p95Ms":  17,
+                                                                                  "muestrasSuficientesP95":  true,
+                                                                                  "muestrasSuficientesP99YErrores":  true
+                                                                              },
+                                                          "Limpieza devolucion":  {
+                                                                                      "errores":  0,
+                                                                                      "erroresPorcentaje":  0.0,
+                                                                                      "p99Ms":  111,
+                                                                                      "tiposError":  {
+
+                                                                                                     },
+                                                                                      "peticiones":  372,
+                                                                                      "p95Ms":  18,
+                                                                                      "muestrasSuficientesP95":  true,
+                                                                                      "muestrasSuficientesP99YErrores":  true
+                                                                                  }
+                                                      }
+                                  },
+                                  {
+                                      "errores":  0,
+                                      "erroresPorcentaje":  0.0,
+                                      "p99Ms":  63,
+                                      "tiposError":  {
+
+                                                     },
+                                      "peticiones":  8640,
+                                      "p95Ms":  18,
+                                      "muestrasSuficientesP95":  true,
+                                      "muestrasSuficientesP99YErrores":  true,
+                                      "etapa":  "Intervalo-003",
+                                      "usuariosObjetivo":  421,
+                                      "usuariosMaximosReales":  420,
+                                      "segundos":  120,
+                                      "peticionesPorSegundo":  72.0,
+                                      "operaciones":  {
+                                                          "Detalle":  {
+                                                                          "errores":  0,
+                                                                          "erroresPorcentaje":  0.0,
+                                                                          "p99Ms":  8,
+                                                                          "tiposError":  {
+
+                                                                                         },
+                                                                          "peticiones":  2367,
+                                                                          "p95Ms":  7,
+                                                                          "muestrasSuficientesP95":  true,
+                                                                          "muestrasSuficientesP99YErrores":  true
+                                                                      },
+                                                          "Buscar":  {
+                                                                         "errores":  0,
+                                                                         "erroresPorcentaje":  0.0,
+                                                                         "p99Ms":  11,
+                                                                         "tiposError":  {
+
+                                                                                        },
+                                                                         "peticiones":  2401,
+                                                                         "p95Ms":  10,
+                                                                         "muestrasSuficientesP95":  true,
+                                                                         "muestrasSuficientesP99YErrores":  true
+                                                                     },
+                                                          "Prestar":  {
+                                                                          "errores":  0,
+                                                                          "erroresPorcentaje":  0.0,
+                                                                          "p99Ms":  32,
+                                                                          "tiposError":  {
+
+                                                                                         },
+                                                                          "peticiones":  582,
+                                                                          "p95Ms":  22,
+                                                                          "muestrasSuficientesP95":  true,
+                                                                          "muestrasSuficientesP99YErrores":  true
+                                                                      },
+                                                          "CSRF inicial":  {
+                                                                               "errores":  0,
+                                                                               "erroresPorcentaje":  0.0,
+                                                                               "p99Ms":  9,
+                                                                               "tiposError":  {
+
+                                                                                              },
+                                                                               "peticiones":  120,
+                                                                               "p95Ms":  7,
+                                                                               "muestrasSuficientesP95":  true,
+                                                                               "muestrasSuficientesP99YErrores":  true
+                                                                           },
+                                                          "Preparar devolucion":  {
+                                                                                      "errores":  0,
+                                                                                      "erroresPorcentaje":  0.0,
+                                                                                      "p99Ms":  47,
+                                                                                      "tiposError":  {
+
+                                                                                                     },
+                                                                                      "peticiones":  292,
+                                                                                      "p95Ms":  23,
+                                                                                      "muestrasSuficientesP95":  true,
+                                                                                      "muestrasSuficientesP99YErrores":  true
+                                                                                  },
+                                                          "Login":  {
+                                                                        "errores":  0,
+                                                                        "erroresPorcentaje":  0.0,
+                                                                        "p99Ms":  72,
+                                                                        "tiposError":  {
+
+                                                                                       },
+                                                                        "peticiones":  120,
+                                                                        "p95Ms":  71,
+                                                                        "muestrasSuficientesP95":  true,
+                                                                        "muestrasSuficientesP99YErrores":  true
+                                                                    },
+                                                          "CSRF autenticado":  {
+                                                                                   "errores":  0,
+                                                                                   "erroresPorcentaje":  0.0,
+                                                                                   "p99Ms":  4,
+                                                                                   "tiposError":  {
+
+                                                                                                  },
+                                                                                   "peticiones":  120,
+                                                                                   "p95Ms":  4,
+                                                                                   "muestrasSuficientesP95":  true,
+                                                                                   "muestrasSuficientesP99YErrores":  true
+                                                                               },
+                                                          "Espera":  {
+                                                                         "errores":  0,
+                                                                         "erroresPorcentaje":  0.0,
+                                                                         "p99Ms":  38,
+                                                                         "tiposError":  {
+
+                                                                                        },
+                                                                         "peticiones":  313,
+                                                                         "p95Ms":  19,
+                                                                         "muestrasSuficientesP95":  true,
+                                                                         "muestrasSuficientesP99YErrores":  true
+                                                                     },
+                                                          "Limpieza espera":  {
+                                                                                  "errores":  0,
+                                                                                  "erroresPorcentaje":  0.0,
+                                                                                  "p99Ms":  19,
+                                                                                  "tiposError":  {
+
+                                                                                                 },
+                                                                                  "peticiones":  310,
+                                                                                  "p95Ms":  14,
+                                                                                  "muestrasSuficientesP95":  true,
+                                                                                  "muestrasSuficientesP99YErrores":  true
+                                                                              },
+                                                          "Mis prestamos":  {
+                                                                                "errores":  0,
+                                                                                "erroresPorcentaje":  0.0,
+                                                                                "p99Ms":  14,
+                                                                                "tiposError":  {
+
+                                                                                               },
+                                                                                "peticiones":  863,
+                                                                                "p95Ms":  10,
+                                                                                "muestrasSuficientesP95":  true,
+                                                                                "muestrasSuficientesP99YErrores":  true
+                                                                            },
+                                                          "Limpieza devolucion":  {
+                                                                                      "errores":  0,
+                                                                                      "erroresPorcentaje":  0.0,
+                                                                                      "p99Ms":  59,
+                                                                                      "tiposError":  {
+
+                                                                                                     },
+                                                                                      "peticiones":  570,
+                                                                                      "p95Ms":  15,
+                                                                                      "muestrasSuficientesP95":  true,
+                                                                                      "muestrasSuficientesP99YErrores":  true
+                                                                                  },
+                                                          "Renovar":  {
+                                                                          "errores":  0,
+                                                                          "erroresPorcentaje":  0.0,
+                                                                          "p99Ms":  23,
+                                                                          "tiposError":  {
+
+                                                                                         },
+                                                                          "peticiones":  293,
+                                                                          "p95Ms":  16,
+                                                                          "muestrasSuficientesP95":  true,
+                                                                          "muestrasSuficientesP99YErrores":  true
+                                                                      },
+                                                          "Devolver":  {
+                                                                           "errores":  0,
+                                                                           "erroresPorcentaje":  0.0,
+                                                                           "p99Ms":  725,
+                                                                           "tiposError":  {
+
+                                                                                          },
+                                                                           "peticiones":  289,
+                                                                           "p95Ms":  15,
+                                                                           "muestrasSuficientesP95":  true,
+                                                                           "muestrasSuficientesP99YErrores":  true
+                                                                       }
+                                                      }
+                                  },
+                                  {
+                                      "errores":  0,
+                                      "erroresPorcentaje":  0.0,
+                                      "p99Ms":  63,
+                                      "tiposError":  {
+
+                                                     },
+                                      "peticiones":  11430,
+                                      "p95Ms":  17,
+                                      "muestrasSuficientesP95":  true,
+                                      "muestrasSuficientesP99YErrores":  true,
+                                      "etapa":  "Intervalo-004",
+                                      "usuariosObjetivo":  541,
+                                      "usuariosMaximosReales":  540,
+                                      "segundos":  120,
+                                      "peticionesPorSegundo":  95.25,
+                                      "operaciones":  {
+                                                          "Detalle":  {
+                                                                          "errores":  0,
+                                                                          "erroresPorcentaje":  0.0,
+                                                                          "p99Ms":  8,
+                                                                          "tiposError":  {
+
+                                                                                         },
+                                                                          "peticiones":  3147,
+                                                                          "p95Ms":  6,
+                                                                          "muestrasSuficientesP95":  true,
+                                                                          "muestrasSuficientesP99YErrores":  true
+                                                                      },
+                                                          "Limpieza espera":  {
+                                                                                  "errores":  0,
+                                                                                  "erroresPorcentaje":  0.0,
+                                                                                  "p99Ms":  19,
+                                                                                  "tiposError":  {
+
+                                                                                                 },
+                                                                                  "peticiones":  384,
+                                                                                  "p95Ms":  14,
+                                                                                  "muestrasSuficientesP95":  true,
+                                                                                  "muestrasSuficientesP99YErrores":  true
+                                                                              },
+                                                          "Preparar devolucion":  {
+                                                                                      "errores":  0,
+                                                                                      "erroresPorcentaje":  0.0,
+                                                                                      "p99Ms":  29,
+                                                                                      "tiposError":  {
+
+                                                                                                     },
+                                                                                      "peticiones":  392,
+                                                                                      "p95Ms":  21,
+                                                                                      "muestrasSuficientesP95":  true,
+                                                                                      "muestrasSuficientesP99YErrores":  true
+                                                                                  },
+                                                          "Mis prestamos":  {
+                                                                                "errores":  0,
+                                                                                "erroresPorcentaje":  0.0,
+                                                                                "p99Ms":  21,
+                                                                                "tiposError":  {
+
+                                                                                               },
+                                                                                "peticiones":  1189,
+                                                                                "p95Ms":  10,
+                                                                                "muestrasSuficientesP95":  true,
+                                                                                "muestrasSuficientesP99YErrores":  true
+                                                                            },
+                                                          "Prestar":  {
+                                                                          "errores":  0,
+                                                                          "erroresPorcentaje":  0.0,
+                                                                          "p99Ms":  156,
+                                                                          "tiposError":  {
+
+                                                                                         },
+                                                                          "peticiones":  823,
+                                                                          "p95Ms":  23,
+                                                                          "muestrasSuficientesP95":  true,
+                                                                          "muestrasSuficientesP99YErrores":  true
+                                                                      },
+                                                          "Limpieza devolucion":  {
+                                                                                      "errores":  0,
+                                                                                      "erroresPorcentaje":  0.0,
+                                                                                      "p99Ms":  143,
+                                                                                      "tiposError":  {
+
+                                                                                                     },
+                                                                                      "peticiones":  813,
+                                                                                      "p95Ms":  17,
+                                                                                      "muestrasSuficientesP95":  true,
+                                                                                      "muestrasSuficientesP99YErrores":  true
+                                                                                  },
+                                                          "Buscar":  {
+                                                                         "errores":  0,
+                                                                         "erroresPorcentaje":  0.0,
+                                                                         "p99Ms":  11,
+                                                                         "tiposError":  {
+
+                                                                                        },
+                                                                         "peticiones":  3186,
+                                                                         "p95Ms":  9,
+                                                                         "muestrasSuficientesP95":  true,
+                                                                         "muestrasSuficientesP99YErrores":  true
+                                                                     },
+                                                          "CSRF inicial":  {
+                                                                               "errores":  0,
+                                                                               "erroresPorcentaje":  0.0,
+                                                                               "p99Ms":  12,
+                                                                               "tiposError":  {
+
+                                                                                              },
+                                                                               "peticiones":  120,
+                                                                               "p95Ms":  7,
+                                                                               "muestrasSuficientesP95":  true,
+                                                                               "muestrasSuficientesP99YErrores":  true
+                                                                           },
+                                                          "Devolver":  {
+                                                                           "errores":  0,
+                                                                           "erroresPorcentaje":  0.0,
+                                                                           "p99Ms":  146,
+                                                                           "tiposError":  {
+
+                                                                                          },
+                                                                           "peticiones":  368,
+                                                                           "p95Ms":  15,
+                                                                           "muestrasSuficientesP95":  true,
+                                                                           "muestrasSuficientesP99YErrores":  true
+                                                                       },
+                                                          "Login":  {
+                                                                        "errores":  0,
+                                                                        "erroresPorcentaje":  0.0,
+                                                                        "p99Ms":  93,
+                                                                        "tiposError":  {
+
+                                                                                       },
+                                                                        "peticiones":  120,
+                                                                        "p95Ms":  71,
+                                                                        "muestrasSuficientesP95":  true,
+                                                                        "muestrasSuficientesP99YErrores":  true
+                                                                    },
+                                                          "CSRF autenticado":  {
+                                                                                   "errores":  0,
+                                                                                   "erroresPorcentaje":  0.0,
+                                                                                   "p99Ms":  6,
+                                                                                   "tiposError":  {
+
+                                                                                                  },
+                                                                                   "peticiones":  120,
+                                                                                   "p95Ms":  4,
+                                                                                   "muestrasSuficientesP95":  true,
+                                                                                   "muestrasSuficientesP99YErrores":  true
+                                                                               },
+                                                          "Renovar":  {
+                                                                          "errores":  0,
+                                                                          "erroresPorcentaje":  0.0,
+                                                                          "p99Ms":  108,
+                                                                          "tiposError":  {
+
+                                                                                         },
+                                                                          "peticiones":  376,
+                                                                          "p95Ms":  17,
+                                                                          "muestrasSuficientesP95":  true,
+                                                                          "muestrasSuficientesP99YErrores":  true
+                                                                      },
+                                                          "Espera":  {
+                                                                         "errores":  0,
+                                                                         "erroresPorcentaje":  0.0,
+                                                                         "p99Ms":  32,
+                                                                         "tiposError":  {
+
+                                                                                        },
+                                                                         "peticiones":  392,
+                                                                         "p95Ms":  19,
+                                                                         "muestrasSuficientesP95":  true,
+                                                                         "muestrasSuficientesP99YErrores":  true
+                                                                     }
+                                                      }
+                                  },
+                                  {
+                                      "errores":  0,
+                                      "erroresPorcentaje":  0.0,
+                                      "p99Ms":  63,
+                                      "tiposError":  {
+
+                                                     },
+                                      "peticiones":  14085,
+                                      "p95Ms":  17,
+                                      "muestrasSuficientesP95":  true,
+                                      "muestrasSuficientesP99YErrores":  true,
+                                      "etapa":  "Intervalo-005",
+                                      "usuariosObjetivo":  661,
+                                      "usuariosMaximosReales":  660,
+                                      "segundos":  120,
+                                      "peticionesPorSegundo":  117.375,
+                                      "operaciones":  {
+                                                          "Detalle":  {
+                                                                          "errores":  0,
+                                                                          "erroresPorcentaje":  0.0,
+                                                                          "p99Ms":  10,
+                                                                          "tiposError":  {
+
+                                                                                         },
+                                                                          "peticiones":  3961,
+                                                                          "p95Ms":  6,
+                                                                          "muestrasSuficientesP95":  true,
+                                                                          "muestrasSuficientesP99YErrores":  true
+                                                                      },
+                                                          "Buscar":  {
+                                                                         "errores":  0,
+                                                                         "erroresPorcentaje":  0.0,
+                                                                         "p99Ms":  19,
+                                                                         "tiposError":  {
+
+                                                                                        },
+                                                                         "peticiones":  3982,
+                                                                         "p95Ms":  9,
+                                                                         "muestrasSuficientesP95":  true,
+                                                                         "muestrasSuficientesP99YErrores":  true
+                                                                     },
+                                                          "Prestar":  {
+                                                                          "errores":  0,
+                                                                          "erroresPorcentaje":  0.0,
+                                                                          "p99Ms":  64,
+                                                                          "tiposError":  {
+
+                                                                                         },
+                                                                          "peticiones":  964,
+                                                                          "p95Ms":  23,
+                                                                          "muestrasSuficientesP95":  true,
+                                                                          "muestrasSuficientesP99YErrores":  true
+                                                                      },
+                                                          "Mis prestamos":  {
+                                                                                "errores":  0,
+                                                                                "erroresPorcentaje":  0.0,
+                                                                                "p99Ms":  28,
+                                                                                "tiposError":  {
+
+                                                                                               },
+                                                                                "peticiones":  1454,
+                                                                                "p95Ms":  10,
+                                                                                "muestrasSuficientesP95":  true,
+                                                                                "muestrasSuficientesP99YErrores":  true
+                                                                            },
+                                                          "Preparar devolucion":  {
+                                                                                      "errores":  0,
+                                                                                      "erroresPorcentaje":  0.0,
+                                                                                      "p99Ms":  74,
+                                                                                      "tiposError":  {
+
+                                                                                                     },
+                                                                                      "peticiones":  480,
+                                                                                      "p95Ms":  23,
+                                                                                      "muestrasSuficientesP95":  true,
+                                                                                      "muestrasSuficientesP99YErrores":  true
+                                                                                  },
+                                                          "Renovar":  {
+                                                                          "errores":  0,
+                                                                          "erroresPorcentaje":  0.0,
+                                                                          "p99Ms":  40,
+                                                                          "tiposError":  {
+
+                                                                                         },
+                                                                          "peticiones":  490,
+                                                                          "p95Ms":  17,
+                                                                          "muestrasSuficientesP95":  true,
+                                                                          "muestrasSuficientesP99YErrores":  true
+                                                                      },
+                                                          "Limpieza espera":  {
+                                                                                  "errores":  0,
+                                                                                  "erroresPorcentaje":  0.0,
+                                                                                  "p99Ms":  389,
+                                                                                  "tiposError":  {
+
+                                                                                                 },
+                                                                                  "peticiones":  474,
+                                                                                  "p95Ms":  15,
+                                                                                  "muestrasSuficientesP95":  true,
+                                                                                  "muestrasSuficientesP99YErrores":  true
+                                                                              },
+                                                          "Espera":  {
+                                                                         "errores":  0,
+                                                                         "erroresPorcentaje":  0.0,
+                                                                         "p99Ms":  35,
+                                                                         "tiposError":  {
+
+                                                                                        },
+                                                                         "peticiones":  471,
+                                                                         "p95Ms":  18,
+                                                                         "muestrasSuficientesP95":  true,
+                                                                         "muestrasSuficientesP99YErrores":  true
+                                                                     },
+                                                          "CSRF inicial":  {
+                                                                               "errores":  0,
+                                                                               "erroresPorcentaje":  0.0,
+                                                                               "p99Ms":  21,
+                                                                               "tiposError":  {
+
+                                                                                              },
+                                                                               "peticiones":  120,
+                                                                               "p95Ms":  7,
+                                                                               "muestrasSuficientesP95":  true,
+                                                                               "muestrasSuficientesP99YErrores":  true
+                                                                           },
+                                                          "Devolver":  {
+                                                                           "errores":  0,
+                                                                           "erroresPorcentaje":  0.0,
+                                                                           "p99Ms":  291,
+                                                                           "tiposError":  {
+
+                                                                                          },
+                                                                           "peticiones":  485,
+                                                                           "p95Ms":  15,
+                                                                           "muestrasSuficientesP95":  true,
+                                                                           "muestrasSuficientesP99YErrores":  true
+                                                                       },
+                                                          "Login":  {
+                                                                        "errores":  0,
+                                                                        "erroresPorcentaje":  0.0,
+                                                                        "p99Ms":  96,
+                                                                        "tiposError":  {
+
+                                                                                       },
+                                                                        "peticiones":  120,
+                                                                        "p95Ms":  75,
+                                                                        "muestrasSuficientesP95":  true,
+                                                                        "muestrasSuficientesP99YErrores":  true
+                                                                    },
+                                                          "CSRF autenticado":  {
+                                                                                   "errores":  0,
+                                                                                   "erroresPorcentaje":  0.0,
+                                                                                   "p99Ms":  11,
+                                                                                   "tiposError":  {
+
+                                                                                                  },
+                                                                                   "peticiones":  120,
+                                                                                   "p95Ms":  4,
+                                                                                   "muestrasSuficientesP95":  true,
+                                                                                   "muestrasSuficientesP99YErrores":  true
+                                                                               },
+                                                          "Limpieza devolucion":  {
+                                                                                      "errores":  0,
+                                                                                      "erroresPorcentaje":  0.0,
+                                                                                      "p99Ms":  148,
+                                                                                      "tiposError":  {
+
+                                                                                                     },
+                                                                                      "peticiones":  964,
+                                                                                      "p95Ms":  18,
+                                                                                      "muestrasSuficientesP95":  true,
+                                                                                      "muestrasSuficientesP99YErrores":  true
+                                                                                  }
+                                                      }
+                                  },
+                                  {
+                                      "errores":  1,
+                                      "erroresPorcentaje":  0.005914010290377906,
+                                      "p99Ms":  105,
+                                      "tiposError":  {
+                                                         "Comprobacion de respuesta":  1
+                                                     },
+                                      "peticiones":  16909,
+                                      "p95Ms":  31,
+                                      "muestrasSuficientesP95":  true,
+                                      "muestrasSuficientesP99YErrores":  true,
+                                      "etapa":  "Intervalo-006",
+                                      "usuariosObjetivo":  781,
+                                      "usuariosMaximosReales":  779,
+                                      "segundos":  120,
+                                      "peticionesPorSegundo":  140.90833333333333,
+                                      "operaciones":  {
+                                                          "Buscar":  {
+                                                                         "errores":  1,
+                                                                         "erroresPorcentaje":  0.02074688796680498,
+                                                                         "p99Ms":  36,
+                                                                         "tiposError":  {
+                                                                                            "Comprobacion de respuesta":  1
+                                                                                        },
+                                                                         "peticiones":  4820,
+                                                                         "p95Ms":  21,
+                                                                         "muestrasSuficientesP95":  true,
+                                                                         "muestrasSuficientesP99YErrores":  true
+                                                                     },
+                                                          "Mis prestamos":  {
+                                                                                "errores":  0,
+                                                                                "erroresPorcentaje":  0.0,
+                                                                                "p99Ms":  247,
+                                                                                "tiposError":  {
+
+                                                                                               },
+                                                                                "peticiones":  1748,
+                                                                                "p95Ms":  26,
+                                                                                "muestrasSuficientesP95":  true,
+                                                                                "muestrasSuficientesP99YErrores":  true
+                                                                            },
+                                                          "Renovar":  {
+                                                                          "errores":  0,
+                                                                          "erroresPorcentaje":  0.0,
+                                                                          "p99Ms":  172,
+                                                                          "tiposError":  {
+
+                                                                                         },
+                                                                          "peticiones":  551,
+                                                                          "p95Ms":  66,
+                                                                          "muestrasSuficientesP95":  true,
+                                                                          "muestrasSuficientesP99YErrores":  true
+                                                                      },
+                                                          "Detalle":  {
+                                                                          "errores":  0,
+                                                                          "erroresPorcentaje":  0.0,
+                                                                          "p99Ms":  22,
+                                                                          "tiposError":  {
+
+                                                                                         },
+                                                                          "peticiones":  4778,
+                                                                          "p95Ms":  12,
+                                                                          "muestrasSuficientesP95":  true,
+                                                                          "muestrasSuficientesP99YErrores":  true
+                                                                      },
+                                                          "Preparar devolucion":  {
+                                                                                      "errores":  0,
+                                                                                      "erroresPorcentaje":  0.0,
+                                                                                      "p99Ms":  320,
+                                                                                      "tiposError":  {
+
+                                                                                                     },
+                                                                                      "peticiones":  564,
+                                                                                      "p95Ms":  81,
+                                                                                      "muestrasSuficientesP95":  true,
+                                                                                      "muestrasSuficientesP99YErrores":  true
+                                                                                  },
+                                                          "Espera":  {
+                                                                         "errores":  0,
+                                                                         "erroresPorcentaje":  0.0,
+                                                                         "p99Ms":  476,
+                                                                         "tiposError":  {
+
+                                                                                        },
+                                                                         "peticiones":  566,
+                                                                         "p95Ms":  57,
+                                                                         "muestrasSuficientesP95":  true,
+                                                                         "muestrasSuficientesP99YErrores":  true
+                                                                     },
+                                                          "Devolver":  {
+                                                                           "errores":  0,
+                                                                           "erroresPorcentaje":  0.0,
+                                                                           "p99Ms":  627,
+                                                                           "tiposError":  {
+
+                                                                                          },
+                                                                           "peticiones":  551,
+                                                                           "p95Ms":  63,
+                                                                           "muestrasSuficientesP95":  true,
+                                                                           "muestrasSuficientesP99YErrores":  true
+                                                                       },
+                                                          "CSRF inicial":  {
+                                                                               "errores":  0,
+                                                                               "erroresPorcentaje":  0.0,
+                                                                               "p99Ms":  34,
+                                                                               "tiposError":  {
+
+                                                                                              },
+                                                                               "peticiones":  120,
+                                                                               "p95Ms":  16,
+                                                                               "muestrasSuficientesP95":  true,
+                                                                               "muestrasSuficientesP99YErrores":  true
+                                                                           },
+                                                          "Prestar":  {
+                                                                          "errores":  0,
+                                                                          "erroresPorcentaje":  0.0,
+                                                                          "p99Ms":  608,
+                                                                          "tiposError":  {
+
+                                                                                         },
+                                                                          "peticiones":  1210,
+                                                                          "p95Ms":  87,
+                                                                          "muestrasSuficientesP95":  true,
+                                                                          "muestrasSuficientesP99YErrores":  true
+                                                                      },
+                                                          "Login":  {
+                                                                        "errores":  0,
+                                                                        "erroresPorcentaje":  0.0,
+                                                                        "p99Ms":  209,
+                                                                        "tiposError":  {
+
+                                                                                       },
+                                                                        "peticiones":  120,
+                                                                        "p95Ms":  177,
+                                                                        "muestrasSuficientesP95":  true,
+                                                                        "muestrasSuficientesP99YErrores":  true
+                                                                    },
+                                                          "CSRF autenticado":  {
+                                                                                   "errores":  0,
+                                                                                   "erroresPorcentaje":  0.0,
+                                                                                   "p99Ms":  9,
+                                                                                   "tiposError":  {
+
+                                                                                                  },
+                                                                                   "peticiones":  120,
+                                                                                   "p95Ms":  6,
+                                                                                   "muestrasSuficientesP95":  true,
+                                                                                   "muestrasSuficientesP99YErrores":  true
+                                                                               },
+                                                          "Limpieza devolucion":  {
+                                                                                      "errores":  0,
+                                                                                      "erroresPorcentaje":  0.0,
+                                                                                      "p99Ms":  170,
+                                                                                      "tiposError":  {
+
+                                                                                                     },
+                                                                                      "peticiones":  1196,
+                                                                                      "p95Ms":  60,
+                                                                                      "muestrasSuficientesP95":  true,
+                                                                                      "muestrasSuficientesP99YErrores":  true
+                                                                                  },
+                                                          "Limpieza espera":  {
+                                                                                  "errores":  0,
+                                                                                  "erroresPorcentaje":  0.0,
+                                                                                  "p99Ms":  570,
+                                                                                  "tiposError":  {
+
+                                                                                                 },
+                                                                                  "peticiones":  564,
+                                                                                  "p95Ms":  63,
+                                                                                  "muestrasSuficientesP95":  true,
+                                                                                  "muestrasSuficientesP99YErrores":  true
+                                                                              },
+                                                          "Logout":  {
+                                                                         "errores":  0,
+                                                                         "erroresPorcentaje":  0.0,
+                                                                         "p99Ms":  8,
+                                                                         "tiposError":  {
+
+                                                                                        },
+                                                                         "peticiones":  1,
+                                                                         "p95Ms":  8,
+                                                                         "muestrasSuficientesP95":  false,
+                                                                         "muestrasSuficientesP99YErrores":  false
+                                                                     }
+                                                      }
+                                  },
+                                  {
+                                      "errores":  0,
+                                      "erroresPorcentaje":  0.0,
+                                      "p99Ms":  475,
+                                      "tiposError":  {
+
+                                                     },
+                                      "peticiones":  19607,
+                                      "p95Ms":  131,
+                                      "muestrasSuficientesP95":  true,
+                                      "muestrasSuficientesP99YErrores":  true,
+                                      "etapa":  "Intervalo-007",
+                                      "usuariosObjetivo":  901,
+                                      "usuariosMaximosReales":  899,
+                                      "segundos":  120,
+                                      "peticionesPorSegundo":  163.39166666666668,
+                                      "operaciones":  {
+                                                          "Detalle":  {
+                                                                          "errores":  0,
+                                                                          "erroresPorcentaje":  0.0,
+                                                                          "p99Ms":  79,
+                                                                          "tiposError":  {
+
+                                                                                         },
+                                                                          "peticiones":  5522,
+                                                                          "p95Ms":  34,
+                                                                          "muestrasSuficientesP95":  true,
+                                                                          "muestrasSuficientesP99YErrores":  true
+                                                                      },
+                                                          "Mis prestamos":  {
+                                                                                "errores":  0,
+                                                                                "erroresPorcentaje":  0.0,
+                                                                                "p99Ms":  787,
+                                                                                "tiposError":  {
+
+                                                                                               },
+                                                                                "peticiones":  2040,
+                                                                                "p95Ms":  98,
+                                                                                "muestrasSuficientesP95":  true,
+                                                                                "muestrasSuficientesP99YErrores":  true
+                                                                            },
+                                                          "Limpieza devolucion":  {
+                                                                                      "errores":  0,
+                                                                                      "erroresPorcentaje":  0.0,
+                                                                                      "p99Ms":  603,
+                                                                                      "tiposError":  {
+
+                                                                                                     },
+                                                                                      "peticiones":  1403,
+                                                                                      "p95Ms":  204,
+                                                                                      "muestrasSuficientesP95":  true,
+                                                                                      "muestrasSuficientesP99YErrores":  true
+                                                                                  },
+                                                          "Buscar":  {
+                                                                         "errores":  0,
+                                                                         "erroresPorcentaje":  0.0,
+                                                                         "p99Ms":  110,
+                                                                         "tiposError":  {
+
+                                                                                        },
+                                                                         "peticiones":  5553,
+                                                                         "p95Ms":  52,
+                                                                         "muestrasSuficientesP95":  true,
+                                                                         "muestrasSuficientesP99YErrores":  true
+                                                                     },
+                                                          "Devolver":  {
+                                                                           "errores":  0,
+                                                                           "erroresPorcentaje":  0.0,
+                                                                           "p99Ms":  1042,
+                                                                           "tiposError":  {
+
+                                                                                          },
+                                                                           "peticiones":  625,
+                                                                           "p95Ms":  218,
+                                                                           "muestrasSuficientesP95":  true,
+                                                                           "muestrasSuficientesP99YErrores":  true
+                                                                       },
+                                                          "Espera":  {
+                                                                         "errores":  0,
+                                                                         "erroresPorcentaje":  0.0,
+                                                                         "p99Ms":  1052,
+                                                                         "tiposError":  {
+
+                                                                                        },
+                                                                         "peticiones":  712,
+                                                                         "p95Ms":  238,
+                                                                         "muestrasSuficientesP95":  true,
+                                                                         "muestrasSuficientesP99YErrores":  true
+                                                                     },
+                                                          "Prestar":  {
+                                                                          "errores":  0,
+                                                                          "erroresPorcentaje":  0.0,
+                                                                          "p99Ms":  1064,
+                                                                          "tiposError":  {
+
+                                                                                         },
+                                                                          "peticiones":  1410,
+                                                                          "p95Ms":  209,
+                                                                          "muestrasSuficientesP95":  true,
+                                                                          "muestrasSuficientesP99YErrores":  true
+                                                                      },
+                                                          "CSRF inicial":  {
+                                                                               "errores":  0,
+                                                                               "erroresPorcentaje":  0.0,
+                                                                               "p99Ms":  131,
+                                                                               "tiposError":  {
+
+                                                                                              },
+                                                                               "peticiones":  120,
+                                                                               "p95Ms":  41,
+                                                                               "muestrasSuficientesP95":  true,
+                                                                               "muestrasSuficientesP99YErrores":  true
+                                                                           },
+                                                          "Limpieza espera":  {
+                                                                                  "errores":  0,
+                                                                                  "erroresPorcentaje":  0.0,
+                                                                                  "p99Ms":  1147,
+                                                                                  "tiposError":  {
+
+                                                                                                 },
+                                                                                  "peticiones":  697,
+                                                                                  "p95Ms":  199,
+                                                                                  "muestrasSuficientesP95":  true,
+                                                                                  "muestrasSuficientesP99YErrores":  true
+                                                                              },
+                                                          "Login":  {
+                                                                        "errores":  0,
+                                                                        "erroresPorcentaje":  0.0,
+                                                                        "p99Ms":  343,
+                                                                        "tiposError":  {
+
+                                                                                       },
+                                                                        "peticiones":  120,
+                                                                        "p95Ms":  277,
+                                                                        "muestrasSuficientesP95":  true,
+                                                                        "muestrasSuficientesP99YErrores":  true
+                                                                    },
+                                                          "CSRF autenticado":  {
+                                                                                   "errores":  0,
+                                                                                   "erroresPorcentaje":  0.0,
+                                                                                   "p99Ms":  17,
+                                                                                   "tiposError":  {
+
+                                                                                                  },
+                                                                                   "peticiones":  120,
+                                                                                   "p95Ms":  12,
+                                                                                   "muestrasSuficientesP95":  true,
+                                                                                   "muestrasSuficientesP99YErrores":  true
+                                                                               },
+                                                          "Preparar devolucion":  {
+                                                                                      "errores":  0,
+                                                                                      "erroresPorcentaje":  0.0,
+                                                                                      "p99Ms":  896,
+                                                                                      "tiposError":  {
+
+                                                                                                     },
+                                                                                      "peticiones":  647,
+                                                                                      "p95Ms":  233,
+                                                                                      "muestrasSuficientesP95":  true,
+                                                                                      "muestrasSuficientesP99YErrores":  true
+                                                                                  },
+                                                          "Renovar":  {
+                                                                          "errores":  0,
+                                                                          "erroresPorcentaje":  0.0,
+                                                                          "p99Ms":  552,
+                                                                          "tiposError":  {
+
+                                                                                         },
+                                                                          "peticiones":  638,
+                                                                          "p95Ms":  191,
+                                                                          "muestrasSuficientesP95":  true,
+                                                                          "muestrasSuficientesP99YErrores":  true
+                                                                      }
+                                                      }
+                                  },
+                                  {
+                                      "errores":  0,
+                                      "erroresPorcentaje":  0.0,
+                                      "p99Ms":  639,
+                                      "tiposError":  {
+
+                                                     },
+                                      "peticiones":  22297,
+                                      "p95Ms":  163,
+                                      "muestrasSuficientesP95":  true,
+                                      "muestrasSuficientesP99YErrores":  true,
+                                      "etapa":  "Intervalo-008",
+                                      "usuariosObjetivo":  1021,
+                                      "usuariosMaximosReales":  1020,
+                                      "segundos":  120,
+                                      "peticionesPorSegundo":  185.80833333333334,
+                                      "operaciones":  {
+                                                          "Buscar":  {
+                                                                         "errores":  0,
+                                                                         "erroresPorcentaje":  0.0,
+                                                                         "p99Ms":  93,
+                                                                         "tiposError":  {
+
+                                                                                        },
+                                                                         "peticiones":  6283,
+                                                                         "p95Ms":  49,
+                                                                         "muestrasSuficientesP95":  true,
+                                                                         "muestrasSuficientesP99YErrores":  true
+                                                                     },
+                                                          "Mis prestamos":  {
+                                                                                "errores":  0,
+                                                                                "erroresPorcentaje":  0.0,
+                                                                                "p99Ms":  967,
+                                                                                "tiposError":  {
+
+                                                                                               },
+                                                                                "peticiones":  2381,
+                                                                                "p95Ms":  116,
+                                                                                "muestrasSuficientesP95":  true,
+                                                                                "muestrasSuficientesP99YErrores":  true
+                                                                            },
+                                                          "Detalle":  {
+                                                                          "errores":  0,
+                                                                          "erroresPorcentaje":  0.0,
+                                                                          "p99Ms":  64,
+                                                                          "tiposError":  {
+
+                                                                                         },
+                                                                          "peticiones":  6243,
+                                                                          "p95Ms":  32,
+                                                                          "muestrasSuficientesP95":  true,
+                                                                          "muestrasSuficientesP99YErrores":  true
+                                                                      },
+                                                          "Renovar":  {
+                                                                          "errores":  0,
+                                                                          "erroresPorcentaje":  0.0,
+                                                                          "p99Ms":  722,
+                                                                          "tiposError":  {
+
+                                                                                         },
+                                                                          "peticiones":  792,
+                                                                          "p95Ms":  231,
+                                                                          "muestrasSuficientesP95":  true,
+                                                                          "muestrasSuficientesP99YErrores":  true
+                                                                      },
+                                                          "Prestar":  {
+                                                                          "errores":  0,
+                                                                          "erroresPorcentaje":  0.0,
+                                                                          "p99Ms":  1411,
+                                                                          "tiposError":  {
+
+                                                                                         },
+                                                                          "peticiones":  1587,
+                                                                          "p95Ms":  449,
+                                                                          "muestrasSuficientesP95":  true,
+                                                                          "muestrasSuficientesP99YErrores":  true
+                                                                      },
+                                                          "Limpieza espera":  {
+                                                                                  "errores":  0,
+                                                                                  "erroresPorcentaje":  0.0,
+                                                                                  "p99Ms":  1213,
+                                                                                  "tiposError":  {
+
+                                                                                                 },
+                                                                                  "peticiones":  727,
+                                                                                  "p95Ms":  267,
+                                                                                  "muestrasSuficientesP95":  true,
+                                                                                  "muestrasSuficientesP99YErrores":  true
+                                                                              },
+                                                          "Limpieza devolucion":  {
+                                                                                      "errores":  0,
+                                                                                      "erroresPorcentaje":  0.0,
+                                                                                      "p99Ms":  751,
+                                                                                      "tiposError":  {
+
+                                                                                                     },
+                                                                                      "peticiones":  1586,
+                                                                                      "p95Ms":  225,
+                                                                                      "muestrasSuficientesP95":  true,
+                                                                                      "muestrasSuficientesP99YErrores":  true
+                                                                                  },
+                                                          "CSRF inicial":  {
+                                                                               "errores":  0,
+                                                                               "erroresPorcentaje":  0.0,
+                                                                               "p99Ms":  83,
+                                                                               "tiposError":  {
+
+                                                                                              },
+                                                                               "peticiones":  120,
+                                                                               "p95Ms":  70,
+                                                                               "muestrasSuficientesP95":  true,
+                                                                               "muestrasSuficientesP99YErrores":  true
+                                                                           },
+                                                          "Espera":  {
+                                                                         "errores":  0,
+                                                                         "erroresPorcentaje":  0.0,
+                                                                         "p99Ms":  1369,
+                                                                         "tiposError":  {
+
+                                                                                        },
+                                                                         "peticiones":  733,
+                                                                         "p95Ms":  360,
+                                                                         "muestrasSuficientesP95":  true,
+                                                                         "muestrasSuficientesP99YErrores":  true
+                                                                     },
+                                                          "Preparar devolucion":  {
+                                                                                      "errores":  0,
+                                                                                      "erroresPorcentaje":  0.0,
+                                                                                      "p99Ms":  1060,
+                                                                                      "tiposError":  {
+
+                                                                                                     },
+                                                                                      "peticiones":  809,
+                                                                                      "p95Ms":  243,
+                                                                                      "muestrasSuficientesP95":  true,
+                                                                                      "muestrasSuficientesP99YErrores":  true
+                                                                                  },
+                                                          "Devolver":  {
+                                                                           "errores":  0,
+                                                                           "erroresPorcentaje":  0.0,
+                                                                           "p99Ms":  1136,
+                                                                           "tiposError":  {
+
+                                                                                          },
+                                                                           "peticiones":  796,
+                                                                           "p95Ms":  477,
+                                                                           "muestrasSuficientesP95":  true,
+                                                                           "muestrasSuficientesP99YErrores":  true
+                                                                       },
+                                                          "Login":  {
+                                                                        "errores":  0,
+                                                                        "erroresPorcentaje":  0.0,
+                                                                        "p99Ms":  348,
+                                                                        "tiposError":  {
+
+                                                                                       },
+                                                                        "peticiones":  120,
+                                                                        "p95Ms":  277,
+                                                                        "muestrasSuficientesP95":  true,
+                                                                        "muestrasSuficientesP99YErrores":  true
+                                                                    },
+                                                          "CSRF autenticado":  {
+                                                                                   "errores":  0,
+                                                                                   "erroresPorcentaje":  0.0,
+                                                                                   "p99Ms":  16,
+                                                                                   "tiposError":  {
+
+                                                                                                  },
+                                                                                   "peticiones":  120,
+                                                                                   "p95Ms":  12,
+                                                                                   "muestrasSuficientesP95":  true,
+                                                                                   "muestrasSuficientesP99YErrores":  true
+                                                                               }
+                                                      }
+                                  },
+                                  {
+                                      "errores":  0,
+                                      "erroresPorcentaje":  0.0,
+                                      "p99Ms":  305,
+                                      "tiposError":  {
+
+                                                     },
+                                      "peticiones":  25139,
+                                      "p95Ms":  196,
+                                      "muestrasSuficientesP95":  true,
+                                      "muestrasSuficientesP99YErrores":  true,
+                                      "etapa":  "Intervalo-009",
+                                      "usuariosObjetivo":  1141,
+                                      "usuariosMaximosReales":  1139,
+                                      "segundos":  120,
+                                      "peticionesPorSegundo":  209.49166666666667,
+                                      "operaciones":  {
+                                                          "Buscar":  {
+                                                                         "errores":  0,
+                                                                         "erroresPorcentaje":  0.0,
+                                                                         "p99Ms":  104,
+                                                                         "tiposError":  {
+
+                                                                                        },
+                                                                         "peticiones":  7058,
+                                                                         "p95Ms":  51,
+                                                                         "muestrasSuficientesP95":  true,
+                                                                         "muestrasSuficientesP99YErrores":  true
+                                                                     },
+                                                          "Detalle":  {
+                                                                          "errores":  0,
+                                                                          "erroresPorcentaje":  0.0,
+                                                                          "p99Ms":  76,
+                                                                          "tiposError":  {
+
+                                                                                         },
+                                                                          "peticiones":  7036,
+                                                                          "p95Ms":  34,
+                                                                          "muestrasSuficientesP95":  true,
+                                                                          "muestrasSuficientesP99YErrores":  true
+                                                                      },
+                                                          "Mis prestamos":  {
+                                                                                "errores":  0,
+                                                                                "erroresPorcentaje":  0.0,
+                                                                                "p99Ms":  211,
+                                                                                "tiposError":  {
+
+                                                                                               },
+                                                                                "peticiones":  2649,
+                                                                                "p95Ms":  147,
+                                                                                "muestrasSuficientesP95":  true,
+                                                                                "muestrasSuficientesP99YErrores":  true
+                                                                            },
+                                                          "CSRF inicial":  {
+                                                                               "errores":  0,
+                                                                               "erroresPorcentaje":  0.0,
+                                                                               "p99Ms":  89,
+                                                                               "tiposError":  {
+
+                                                                                              },
+                                                                               "peticiones":  120,
+                                                                               "p95Ms":  68,
+                                                                               "muestrasSuficientesP95":  true,
+                                                                               "muestrasSuficientesP99YErrores":  true
+                                                                           },
+                                                          "Prestar":  {
+                                                                          "errores":  0,
+                                                                          "erroresPorcentaje":  0.0,
+                                                                          "p99Ms":  351,
+                                                                          "tiposError":  {
+
+                                                                                         },
+                                                                          "peticiones":  1753,
+                                                                          "p95Ms":  288,
+                                                                          "muestrasSuficientesP95":  true,
+                                                                          "muestrasSuficientesP99YErrores":  true
+                                                                      },
+                                                          "Renovar":  {
+                                                                          "errores":  0,
+                                                                          "erroresPorcentaje":  0.0,
+                                                                          "p99Ms":  332,
+                                                                          "tiposError":  {
+
+                                                                                         },
+                                                                          "peticiones":  903,
+                                                                          "p95Ms":  264,
+                                                                          "muestrasSuficientesP95":  true,
+                                                                          "muestrasSuficientesP99YErrores":  true
+                                                                      },
+                                                          "Limpieza espera":  {
+                                                                                  "errores":  0,
+                                                                                  "erroresPorcentaje":  0.0,
+                                                                                  "p99Ms":  372,
+                                                                                  "tiposError":  {
+
+                                                                                                 },
+                                                                                  "peticiones":  936,
+                                                                                  "p95Ms":  279,
+                                                                                  "muestrasSuficientesP95":  true,
+                                                                                  "muestrasSuficientesP99YErrores":  true
+                                                                              },
+                                                          "Limpieza devolucion":  {
+                                                                                      "errores":  0,
+                                                                                      "erroresPorcentaje":  0.0,
+                                                                                      "p99Ms":  345,
+                                                                                      "tiposError":  {
+
+                                                                                                     },
+                                                                                      "peticiones":  1748,
+                                                                                      "p95Ms":  272,
+                                                                                      "muestrasSuficientesP95":  true,
+                                                                                      "muestrasSuficientesP99YErrores":  true
+                                                                                  },
+                                                          "Preparar devolucion":  {
+                                                                                      "errores":  0,
+                                                                                      "erroresPorcentaje":  0.0,
+                                                                                      "p99Ms":  402,
+                                                                                      "tiposError":  {
+
+                                                                                                     },
+                                                                                      "peticiones":  876,
+                                                                                      "p95Ms":  303,
+                                                                                      "muestrasSuficientesP95":  true,
+                                                                                      "muestrasSuficientesP99YErrores":  true
+                                                                                  },
+                                                          "Espera":  {
+                                                                         "errores":  0,
+                                                                         "erroresPorcentaje":  0.0,
+                                                                         "p99Ms":  373,
+                                                                         "tiposError":  {
+
+                                                                                        },
+                                                                         "peticiones":  934,
+                                                                         "p95Ms":  282,
+                                                                         "muestrasSuficientesP95":  true,
+                                                                         "muestrasSuficientesP99YErrores":  true
+                                                                     },
+                                                          "Login":  {
+                                                                        "errores":  0,
+                                                                        "erroresPorcentaje":  0.0,
+                                                                        "p99Ms":  319,
+                                                                        "tiposError":  {
+
+                                                                                       },
+                                                                        "peticiones":  120,
+                                                                        "p95Ms":  254,
+                                                                        "muestrasSuficientesP95":  true,
+                                                                        "muestrasSuficientesP99YErrores":  true
+                                                                    },
+                                                          "CSRF autenticado":  {
+                                                                                   "errores":  0,
+                                                                                   "erroresPorcentaje":  0.0,
+                                                                                   "p99Ms":  22,
+                                                                                   "tiposError":  {
+
+                                                                                                  },
+                                                                                   "peticiones":  120,
+                                                                                   "p95Ms":  13,
+                                                                                   "muestrasSuficientesP95":  true,
+                                                                                   "muestrasSuficientesP99YErrores":  true
+                                                                               },
+                                                          "Devolver":  {
+                                                                           "errores":  0,
+                                                                           "erroresPorcentaje":  0.0,
+                                                                           "p99Ms":  358,
+                                                                           "tiposError":  {
+
+                                                                                          },
+                                                                           "peticiones":  886,
+                                                                           "p95Ms":  280,
+                                                                           "muestrasSuficientesP95":  true,
+                                                                           "muestrasSuficientesP99YErrores":  true
+                                                                       }
+                                                      }
+                                  },
+                                  {
+                                      "errores":  0,
+                                      "erroresPorcentaje":  0.0,
+                                      "p99Ms":  1444,
+                                      "tiposError":  {
+
+                                                     },
+                                      "peticiones":  13280,
+                                      "p95Ms":  1044,
+                                      "muestrasSuficientesP95":  true,
+                                      "muestrasSuficientesP99YErrores":  true,
+                                      "etapa":  "Intervalo-010",
+                                      "usuariosObjetivo":  1201,
+                                      "usuariosMaximosReales":  1200,
+                                      "segundos":  60,
+                                      "peticionesPorSegundo":  221.33333333333334,
+                                      "operaciones":  {
+                                                          "Detalle":  {
+                                                                          "errores":  0,
+                                                                          "erroresPorcentaje":  0.0,
+                                                                          "p99Ms":  87,
+                                                                          "tiposError":  {
+
+                                                                                         },
+                                                                          "peticiones":  3764,
+                                                                          "p95Ms":  34,
+                                                                          "muestrasSuficientesP95":  true,
+                                                                          "muestrasSuficientesP99YErrores":  true
+                                                                      },
+                                                          "Buscar":  {
+                                                                         "errores":  0,
+                                                                         "erroresPorcentaje":  0.0,
+                                                                         "p99Ms":  118,
+                                                                         "tiposError":  {
+
+                                                                                        },
+                                                                         "peticiones":  3806,
+                                                                         "p95Ms":  53,
+                                                                         "muestrasSuficientesP95":  true,
+                                                                         "muestrasSuficientesP99YErrores":  true
+                                                                     },
+                                                          "Renovar":  {
+                                                                          "errores":  0,
+                                                                          "erroresPorcentaje":  0.0,
+                                                                          "p99Ms":  1501,
+                                                                          "tiposError":  {
+
+                                                                                         },
+                                                                          "peticiones":  463,
+                                                                          "p95Ms":  1125,
+                                                                          "muestrasSuficientesP95":  true,
+                                                                          "muestrasSuficientesP99YErrores":  true
+                                                                      },
+                                                          "Devolver":  {
+                                                                           "errores":  0,
+                                                                           "erroresPorcentaje":  0.0,
+                                                                           "p99Ms":  1546,
+                                                                           "tiposError":  {
+
+                                                                                          },
+                                                                           "peticiones":  455,
+                                                                           "p95Ms":  1247,
+                                                                           "muestrasSuficientesP95":  true,
+                                                                           "muestrasSuficientesP99YErrores":  true
+                                                                       },
+                                                          "Prestar":  {
+                                                                          "errores":  0,
+                                                                          "erroresPorcentaje":  0.0,
+                                                                          "p99Ms":  1633,
+                                                                          "tiposError":  {
+
+                                                                                         },
+                                                                          "peticiones":  942,
+                                                                          "p95Ms":  1277,
+                                                                          "muestrasSuficientesP95":  true,
+                                                                          "muestrasSuficientesP99YErrores":  true
+                                                                      },
+                                                          "Mis prestamos":  {
+                                                                                "errores":  0,
+                                                                                "erroresPorcentaje":  0.0,
+                                                                                "p99Ms":  1543,
+                                                                                "tiposError":  {
+
+                                                                                               },
+                                                                                "peticiones":  1399,
+                                                                                "p95Ms":  1115,
+                                                                                "muestrasSuficientesP95":  true,
+                                                                                "muestrasSuficientesP99YErrores":  true
+                                                                            },
+                                                          "Limpieza espera":  {
+                                                                                  "errores":  0,
+                                                                                  "erroresPorcentaje":  0.0,
+                                                                                  "p99Ms":  1710,
+                                                                                  "tiposError":  {
+
+                                                                                                 },
+                                                                                  "peticiones":  430,
+                                                                                  "p95Ms":  1218,
+                                                                                  "muestrasSuficientesP95":  true,
+                                                                                  "muestrasSuficientesP99YErrores":  true
+                                                                              },
+                                                          "Espera":  {
+                                                                         "errores":  0,
+                                                                         "erroresPorcentaje":  0.0,
+                                                                         "p99Ms":  1623,
+                                                                         "tiposError":  {
+
+                                                                                        },
+                                                                         "peticiones":  426,
+                                                                         "p95Ms":  1231,
+                                                                         "muestrasSuficientesP95":  true,
+                                                                         "muestrasSuficientesP99YErrores":  true
+                                                                     },
+                                                          "CSRF inicial":  {
+                                                                               "errores":  0,
+                                                                               "erroresPorcentaje":  0.0,
+                                                                               "p99Ms":  91,
+                                                                               "tiposError":  {
+
+                                                                                              },
+                                                                               "peticiones":  61,
+                                                                               "p95Ms":  46,
+                                                                               "muestrasSuficientesP95":  true,
+                                                                               "muestrasSuficientesP99YErrores":  false
+                                                                           },
+                                                          "Limpieza devolucion":  {
+                                                                                      "errores":  0,
+                                                                                      "erroresPorcentaje":  0.0,
+                                                                                      "p99Ms":  1490,
+                                                                                      "tiposError":  {
+
+                                                                                                     },
+                                                                                      "peticiones":  933,
+                                                                                      "p95Ms":  1182,
+                                                                                      "muestrasSuficientesP95":  true,
+                                                                                      "muestrasSuficientesP99YErrores":  true
+                                                                                  },
+                                                          "Login":  {
+                                                                        "errores":  0,
+                                                                        "erroresPorcentaje":  0.0,
+                                                                        "p99Ms":  404,
+                                                                        "tiposError":  {
+
+                                                                                       },
+                                                                        "peticiones":  61,
+                                                                        "p95Ms":  230,
+                                                                        "muestrasSuficientesP95":  true,
+                                                                        "muestrasSuficientesP99YErrores":  false
+                                                                    },
+                                                          "CSRF autenticado":  {
+                                                                                   "errores":  0,
+                                                                                   "erroresPorcentaje":  0.0,
+                                                                                   "p99Ms":  66,
+                                                                                   "tiposError":  {
+
+                                                                                                  },
+                                                                                   "peticiones":  61,
+                                                                                   "p95Ms":  26,
+                                                                                   "muestrasSuficientesP95":  true,
+                                                                                   "muestrasSuficientesP99YErrores":  false
+                                                                               },
+                                                          "Preparar devolucion":  {
+                                                                                      "errores":  0,
+                                                                                      "erroresPorcentaje":  0.0,
+                                                                                      "p99Ms":  1643,
+                                                                                      "tiposError":  {
+
+                                                                                                     },
+                                                                                      "peticiones":  479,
+                                                                                      "p95Ms":  1275,
+                                                                                      "muestrasSuficientesP95":  true,
+                                                                                      "muestrasSuficientesP99YErrores":  true
+                                                                                  }
+                                                      }
+                                  }
+                              ]
+               },
+    "calentamientoSegundos":  60,
+    "peticionesPorSegundoGlobal":  117.8,
+    "peticiones":  144070
+}

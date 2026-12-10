@@ -1,22 +1,24 @@
 services:
   db:
-    image: postgres:17
+    image: postgres:17.11
     environment:
       POSTGRES_DB: biblioteca_performance
       POSTGRES_USER: perf_user
       POSTGRES_PASSWORD: ${PERF_DB_PASSWORD:?Defina una contraseña temporal exclusiva}
-    tmpfs:
-      - /var/lib/postgresql/data
+      USUARIOS_DB_PASSWORD: ${PERF_USUARIOS_PASSWORD:?Defina la contraseña temporal de Usuarios}
+      CATALOGO_DB_PASSWORD: ${PERF_CATALOGO_PASSWORD:?Defina la contraseña temporal de Catalogo}
+      PRESTAMOS_DB_PASSWORD: ${PERF_PRESTAMOS_PASSWORD:?Defina la contraseña temporal de Prestamos}
+      IMPORTACION_DB_PASSWORD: ${PERF_IMPORTACION_PASSWORD:?Defina la contraseña temporal de Importacion}
+    volumes:
+      - perf_pgdata:/var/lib/postgresql/data
+      - ../docker/postgres/init:/docker-entrypoint-initdb.d:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U perf_user -d biblioteca_performance"]
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U perf_user -d biblioteca_performance"]
       interval: 3s
       timeout: 3s
       retries: 30
     networks: [perf]
-  # Desde #100/#101 el login vive en usuarios-service y la entrada es el gateway (el único con puerto
-  # publicado). /api/libros lo sirve catalogo-service (esquema "catalogo", #102) y préstamos y lista de
-  # espera prestamos-service (esquema "prestamos", #103), que consulta a Usuarios y a Catálogo por
-  # /internal con PERF_INTERNAL_TOKEN. Todos usan la misma base temporal, cada uno en su esquema.
+  # Mismos servicios y roles que el despliegue; datos y credenciales exclusivos de esta prueba.
   prestamos:
     build:
       context: ../backend/prestamos-service/target
@@ -25,15 +27,18 @@ services:
         JAR: prestamos-service-0.0.1-SNAPSHOT.jar
     environment:
       SERVER_PORT: 8083
+      PUERTO_SALUD: 8083
       SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/biblioteca_performance?currentSchema=prestamos
-      SPRING_DATASOURCE_USERNAME: perf_user
-      SPRING_DATASOURCE_PASSWORD: ${PERF_DB_PASSWORD:?Defina una contraseña temporal exclusiva}
+      SPRING_DATASOURCE_USERNAME: prestamos_user
+      SPRING_DATASOURCE_PASSWORD: ${PERF_PRESTAMOS_PASSWORD:?Defina una contraseña temporal exclusiva}
       JWT_SECRET: ${PERF_JWT_SECRET:?Defina un secreto JWT temporal de al menos 32 bytes}
       INTERNAL_TOKEN: ${PERF_INTERNAL_TOKEN:?Defina un token interno temporal}
       SERVICIOS_USUARIOS_URL: http://usuarios:8081
       SERVICIOS_CATALOGO_URL: http://catalogo:8082
     depends_on:
       db:
+        condition: service_healthy
+      usuarios:
         condition: service_healthy
     networks: [perf]
   catalogo:
@@ -44,9 +49,10 @@ services:
         JAR: catalogo-service-0.0.1-SNAPSHOT.jar
     environment:
       SERVER_PORT: 8082
+      PUERTO_SALUD: 8082
       SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/biblioteca_performance?currentSchema=catalogo,public
-      SPRING_DATASOURCE_USERNAME: perf_user
-      SPRING_DATASOURCE_PASSWORD: ${PERF_DB_PASSWORD:?Defina una contraseña temporal exclusiva}
+      SPRING_DATASOURCE_USERNAME: catalogo_user
+      SPRING_DATASOURCE_PASSWORD: ${PERF_CATALOGO_PASSWORD:?Defina una contraseña temporal exclusiva}
       JWT_SECRET: ${PERF_JWT_SECRET:?Defina un secreto JWT temporal de al menos 32 bytes}
       INTERNAL_TOKEN: ${PERF_INTERNAL_TOKEN:?Defina un token interno temporal}
       SERVICIOS_PRESTAMOS_URL: http://prestamos:8083
@@ -62,13 +68,39 @@ services:
         JAR: usuarios-service-0.0.1-SNAPSHOT.jar
     environment:
       SERVER_PORT: 8081
+      PUERTO_SALUD: 8081
       SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/biblioteca_performance
-      SPRING_DATASOURCE_USERNAME: perf_user
-      SPRING_DATASOURCE_PASSWORD: ${PERF_DB_PASSWORD:?Defina una contraseña temporal exclusiva}
+      SPRING_DATASOURCE_USERNAME: usuarios_user
+      SPRING_DATASOURCE_PASSWORD: ${PERF_USUARIOS_PASSWORD:?Defina una contraseña temporal exclusiva}
       JWT_SECRET: ${PERF_JWT_SECRET:?Defina un secreto JWT temporal de al menos 32 bytes}
       INTERNAL_TOKEN: ${PERF_INTERNAL_TOKEN:?Defina un token interno temporal}
     depends_on:
       db:
+        condition: service_healthy
+    networks: [perf]
+  importacion:
+    build:
+      context: ../backend/importacion-service/target
+      dockerfile: ../../../performance/Dockerfile
+      args:
+        JAR: importacion-service-0.0.1-SNAPSHOT.jar
+    environment:
+      SERVER_PORT: 8084
+      PUERTO_SALUD: 8084
+      SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/biblioteca_performance?currentSchema=importacion
+      SPRING_DATASOURCE_USERNAME: importacion_user
+      SPRING_DATASOURCE_PASSWORD: ${PERF_IMPORTACION_PASSWORD:?Defina una contraseña temporal exclusiva}
+      JWT_SECRET: ${PERF_JWT_SECRET:?Defina un secreto JWT temporal de al menos 32 bytes}
+      INTERNAL_TOKEN: ${PERF_INTERNAL_TOKEN:?Defina un token interno temporal}
+      SERVICIOS_CATALOGO_URL: http://catalogo:8082
+      IMPORTACION_AUTO: "false"
+      IMPORTACION_ARCHIVO: /datos/catalogo_100k.zip
+    volumes:
+      - ../catalogo:/datos:ro
+    depends_on:
+      db:
+        condition: service_healthy
+      catalogo:
         condition: service_healthy
     networks: [perf]
   gateway:
@@ -79,12 +111,24 @@ services:
         JAR: gateway-0.0.1-SNAPSHOT.jar
     environment:
       SERVER_PORT: 8080
+      PUERTO_SALUD: 8080
       SERVICIOS_USUARIOS_URL: http://usuarios:8081
       SERVICIOS_PRESTAMOS_URL: http://prestamos:8083
       SERVICIOS_CATALOGO_URL: http://catalogo:8082
-    depends_on: [prestamos, usuarios, catalogo]
+      SERVICIOS_IMPORTACION_URL: http://importacion:8084
+    depends_on:
+      usuarios:
+        condition: service_healthy
+      catalogo:
+        condition: service_healthy
+      prestamos:
+        condition: service_healthy
+      importacion:
+        condition: service_healthy
     ports:
       - "127.0.0.1:${PERF_HTTP_PORT:?Defina un puerto local}:8080"
     networks: [perf]
 networks:
   perf: {}
+volumes:
+  perf_pgdata: {}

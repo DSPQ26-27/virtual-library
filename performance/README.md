@@ -1,48 +1,153 @@
-﻿# Gatling: sesión inicial y entorno aislado
+# Rendimiento: carga y estrés (#126)
 
-Módulo Maven independiente con Java 21, Gatling Java DSL 3.16.1 y plugin 4.22.3. No se ejecuta con `mvn test` del backend. La simulación usa **un solo usuario**; no mide la capacidad del sistema.
+Gatling 3.16.1 y Java 21. Las pruebas usan la aplicación real: gateway,
+Usuarios, Catálogo, Préstamos, Importación y PostgreSQL 17.11, en Docker.
+No se levanta React/Nginx: se mide la API y sus comunicaciones internas.
 
-## Ejecución en Windows con Docker Desktop
+## Ejecutar
 
-Desde PowerShell en este directorio:
-
-```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File .\ejecutar.ps1
-```
-
-El lanzador compila el backend, crea un proyecto Compose con nombre y credenciales aleatorios, arranca PostgreSQL 17, los servicios de Usuarios, Catálogo y Préstamos y el gateway (desde #100/#101 el login va a Usuarios y la entrada es el gateway, que es el único que publica puerto; desde #102 `/api/libros` lo sirve Catálogo con sus tablas en el esquema `catalogo`, y desde #103 el monolito ya no existe: préstamos y circulación están en el esquema `prestamos`), ejecuta Gatling y finalmente elimina únicamente los contenedores, la red y la imagen de ese proyecto. Selecciona un puerto local libre; si deja de estar libre antes del arranque, la ejecución falla sin usar el servidor existente. PostgreSQL no publica puertos y utiliza tmpfs; al detener el entorno se pierden sus datos. No se reutilizan `biblioteca_db` ni `biblioteca_pgdata`. La contraseña y el usuario de la simulación son temporales. Flyway crea el esquema al arrancar el backend.
-
-En Windows, el lanzador usa la ruta corta de la carpeta de JLine de Maven cuando
-está disponible. Así evita que el plugin Gatling informe de espacios al
-propagar esa propiedad. Si Windows no dispone de una ruta corta sin espacios,
-se conserva la configuración habitual de Maven y el aviso podría aparecer de
-nuevo. La ejecución directa de `mvn gatling:test` no aplica este ajuste.
-
-## Verificación obligatoria
-
-`EntornoSeguro` ejecuta `verificar-entorno.ps1` antes de cada simulación, también si se invoca Maven directamente. Si la comprobación falla, Gatling no inicia su recorrido. El verificador comprueba etiquetas del proyecto, contenedores, imagen, comando, red, puertos, almacenamiento temporal y conexión configurada. Inserta un marcador aleatorio mediante `docker exec` en el PostgreSQL previamente identificado y lo busca por la API autenticada del backend. Además registra un estudiante de prueba y verifica cambio de cookie, token CSRF y logout. No hay un interruptor para omitir la comprobación. Son necesarias la CLI de Docker y PowerShell; los mensajes indican si el entorno es aceptado o rechazado.
-
-La verificación envía peticiones HTTP de preparación y deja el marcador y el usuario en la base efímera; no forman parte de las seis peticiones del informe Gatling. El entorno se dedica exclusivamente a pruebas de rendimiento, no es una barrera frente a un administrador local malintencionado ni garantiza el aislamiento si otro proceso con acceso a Docker cambia la configuración durante la ejecución. No use este procedimiento con servidores remotos o bases reales.
-
-## Informe
-
-Gatling indica la ruta `target/gatling/<ejecución>/index.html`. Para abrir el informe más reciente desde este directorio:
+Con Docker Desktop abierto, Java 21 y Maven disponibles, desde `performance`:
 
 ```powershell
-$informe = Get-ChildItem .\target\gatling -Filter index.html -Recurse | Sort-Object LastWriteTime -Descending | Select-Object -First 1
-Invoke-Item $informe.FullName
+powershell -NoProfile -ExecutionPolicy Bypass -File .\bateria.ps1 -Prueba Smoke
+powershell -NoProfile -ExecutionPolicy Bypass -File .\bateria.ps1 -Prueba Carga
+powershell -NoProfile -ExecutionPolicy Bypass -File .\bateria.ps1 -Prueba Estres
 ```
 
-El informe muestra peticiones correctas y fallidas, tiempos medios y percentiles, y solicitudes por segundo. Con un usuario y seis peticiones estos datos sirven para comprobar el recorrido, no para extraer conclusiones de rendimiento.
+Ejecutar primero el smoke y revisar su HTML antes de continuar. `-Prueba Todo`
+encadena las tres pruebas y se detiene si falla el smoke.
 
-Para ejecutar solo la suite habitual del backend: `cd ../backend; mvn test`. Si el lanzador se interrumpe de forma abrupta y no puede limpiar, use el nombre de proyecto mostrado por Docker en `docker compose -p <nombre> -f compose.yml down --rmi local`. No ejecute comandos de limpieza globales de Docker.
+| Prueba | Inyección | Duración por ejecución |
+|---|---|---|
+| Smoke | Un cliente alternando dos estudiantes | Un recorrido completo, máximo 3 min |
+| Carga | 10, 25 y 50 usuarios simultáneos, por separado | 60 s de calentamiento + 300 s medidos |
+| Estrés | Un usuario nuevo cada segundo; los anteriores siguen activos | Una ejecución, hasta confirmar degradación o llegar a 30 min |
 
-## Catálogo: progresión hasta 10.000 libros
+En estrés se preparan antes de medir 2100 estudiantes y 2300 ejemplares:
+2000 cuentas elegibles tienen un libro disponible distinto; 50 estudiantes con
+préstamos vencidos y otros 50 con espera se reservan para sus situaciones.
+Las cuentas se registran por la API con BCrypt; esta preparación puede tardar.
+
+Durante Gatling entra **un usuario nuevo cada segundo, sin mesetas**. Cada usuario
+inicia sesión y repite operaciones con pausas mientras entran más usuarios.
+Reautentica a los 25 minutos de sesión, renovando JWT y CSRF antes de su caducidad.
+Una entrada por segundo no significa una petición por segundo: los anteriores
+siguen enviando peticiones. El entorno y la base se mantienen durante toda la prueba.
+`EstresSimulation.java` define esa entrada continua; `ControlEstres.java` revisa los resultados.
+
+El primer minuto es de calentamiento, y también siguen entrando usuarios durante él.
+Después se revisan p95 < 500 ms, p99 < 1000 ms y errores < 1 % cada 30 segundos.
+Los intervalos de 120 segundos solo agrupan las métricas; no detienen la subida.
+Para confirmar degradación se necesitan dos revisiones con muestras nuevas de la
+misma operación/métrica en ese intervalo. Mínimos: 50 muestras para p95, 100 para
+p99 y errores. Se guardan el primer incumplimiento y la confirmación por separado.
+Estas revisiones acumulan los datos del intervalo: no son ventanas independientes.
+Los percentiles por intervalo usan rango más cercano; pueden diferir del redondeo de Gatling.
+
+Al confirmar degradación se deja terminar las operaciones y se detiene la prueba.
+Encontrarla es un resultado esperado del estrés. Hay un límite de ejecución de 30 min, incluyendo calentamiento, y hasta
+2 min para terminar operaciones: pueden entrar hasta 1800 usuarios. La reautenticación
+evita interpretar la caducidad de la sesión JWT como un fallo de rendimiento. Si no se
+confirma degradación se informa `limite-no-encontrado`, sin inventar una capacidad.
+`-Duracion` en estrés significa tiempo total máximo (180–1800 s), no tiempo por nivel.
+
+Un usuario que falla se retira para no repetir escrituras inciertas. El máximo
+real observado y los usuarios previstos se muestran por separado. Agotar cuentas,
+perder todos los usuarios operativos o recortar operaciones invalida la ejecución.
+El supervisor no hace HTTP y no se cuenta como estudiante en las tablas.
+
+Para repetir solo un caso, por ejemplo:
 
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File .\ejecutar.ps1 -Catalogo
+powershell -NoProfile -ExecutionPolicy Bypass -File .\ejecutar.ps1 -Modo Carga -Usuarios 25 -Duracion 300
 ```
 
-El mismo entorno efímero realiza en orden 1.000, 5.000 y 10.000 libros y 1, 5 y 10 usuarios. Una verificación obligatoria precede cada carga de datos y cada simulación. Cualquier fallo detiene la progresión; el proyecto propio se limpia al terminar. Catálogo arranca sin el perfil dev, así que no hay libros de ejemplo en su esquema; los datos se generan en `catalogo` y sus copias se registran también en la circulación de Préstamos. Se generan datos deterministas mediante la semilla `biblioteca-semilla-2026`, ISBN con dígito de control, categorías y ejemplares variados; los conjuntos mayores conservan los menores. No se generan 100.000 libros. Al llegar a 10.000 se usa temporalmente un título existente para verificar el marcador y se restaura, para no superar el límite.
+## Qué ocurre en cada ejecución
 
-Cada ejecución incluye una rampa de 2 segundos, 18 segundos de concurrencia configurada, un calentamiento identificado durante 5 segundos por usuario y hasta 12 segundos de consultas con pausa de un segundo. El límite global es de 22 segundos y 10 usuarios simultáneos. El informe global incluye login y calentamiento; los informes por operación distinguen las consultas medidas. Las ventanas son breves y se solapan durante la rampa; no representan una capacidad máxima ni un período estable prolongado. Los informes HTML quedan en `target/gatling`, y el orden y las rutas se registran en la salida del comando. El log de esta ejecución se puede conservar mediante redirección a un archivo local.
+1. `ejecutar.ps1` compila el backend y crea un proyecto Docker exclusivo, con
+   contraseñas aleatorias, red, volumen y puerto local propios.
+2. `verificar-entorno.ps1` comprueba contenedores, configuración y salud.
+   `EntornoSeguro.java` repite la verificación antes de enviar tráfico.
+3. Se importa `catalogo/catalogo_100k.zip` por la API y se registran 500 estudiantes
+   en smoke/carga o 2100 en estrés, con BCrypt. Importación y registros quedan fuera del intervalo medido.
+4. `datos-prestamos.sql` prepara 1000 copias en smoke/carga o 2300 en estrés,
+   con 700 o 2000 disponibles respectivamente, 200 prestadas y 100 inactivas; 200 préstamos activos (50 vencidos), 100 devueltos y 50 esperas.
+   Se comprueba la coherencia y se ejecuta ANALYZE antes de medir.
+5. Gatling usa login real, cookie JWT y CSRF. En carga autentica por visita; en
+   estrés, al entrar y tras 25 minutos de sesión. Mezcla recorridos de búsqueda/detalle
+   (60 %), préstamo (20 %), renovación/devolución (10 %) y espera (10 %), con
+   pausas de 2 a 8 segundos. El smoke verifica también asignación tras devolución.
+6. Se comprueba la integridad final: duplicados, límites, referencias, estados y
+   réplica de Catálogo. Se dejan hasta 30 s para vaciar el outbox fuera de la medida.
+7. Se guarda el HTML completo y su resumen; finalmente se elimina solo ese
+   entorno temporal. La base habitual de la aplicación permanece separada.
+
+Hay 400 cuentas elegibles en smoke/carga y 2000 en estrés, cada una con un libro
+libre distinto. En carga se
+prestan y liberan por visita; en estrés se mantienen hasta que termina el usuario. Las cuentas que fallan
+quedan en cuarentena. Agotar cuentas o recortar visitas invalida la ejecución:
+no demuestra el límite de la aplicación. Devolver/cancelar para restaurar el
+estado añade tráfico de mantenimiento, identificado en los informes.
+
+## Objetivos e informes
+
+Para carga, por operación del grupo `Medicion`: p95 < 500 ms, p99 < 1000 ms, errores < 1 % y
+alguna petición de cada proceso. El smoke exige sus 24 peticiones correctas.
+Las visitas iniciadas durante el calentamiento conservan ese grupo completo;
+las medidas tienen hasta 120 s adicionales para terminar. El resumen global
+incluye calentamiento, mantenimiento y finalización: revisar el HTML por operación.
+
+Los HTML completos quedan en `docs/performance/smoke/`, `carga-10/`, `carga-25/`,
+`carga-50/` y `estres/`. Repetir un caso sustituye su carpeta y conserva las
+otras. Abrir `docs/performance/index.html`. El resumen incluye p95, p99, RPS,
+errores, integridad, versión del código y cambios pendientes. En estrés,
+`docs/performance/estres/etapas.html` muestra los intervalos y la primera degradación.
+La operación que tarda más es un síntoma; no demuestra la causa interna del cuello de botella.
+
+Los auxiliares locales usan nombres fijos en `target/`: `catalogo.json`,
+`usuarios.csv`, `prestamos.json`, `casos.json`, `estado-ejecucion.json`,
+`integridad.json`, `estres.json` y `gatling.log`. No se añaden a Git. La salida cruda de Gatling
+se sustituye antes de cada caso; los HTML conservados están fuera de `target`.
+
+Anotar manualmente máquina, versiones y recursos de Docker en
+[las condiciones de las evidencias](../docs/performance/LEEME.md).
+No hay límites individuales de CPU/RAM, igual que en el Compose de la app.
+Los resultados son locales y no equivalen a capacidad de producción.
+
+El workflow manual `Informes de rendimiento - Pages` publica los informes ya
+revisados, según [el flujo de GitHub Pages](https://docs.github.com/en/pages/getting-started-with-github-pages/using-custom-workflows-with-github-pages).
+No ejecuta Gatling. Requiere configurar Pages como GitHub Actions y guardar los
+HTML completos en Git. La publicación no se ha ejecutado desde aquí.
+
+## Comprobar el código sin lanzar carga
+
+```powershell
+mvn test
+powershell -NoProfile -ExecutionPolicy Bypass -File .\src\test\powershell\Verificaciones.Tests.ps1
+```
+
+JUnit comprueba cuentas, persistencia de usuarios, detección de degradación y
+clasificación de errores. PowerShell verifica
+la conservación de informes y la distinción entre fallos y datos agotados usando
+archivos temporales; no levanta la app ni ejecuta Gatling.
+
+Para inspeccionar solamente los datos: `ejecutar.ps1 -PrepararDatos` prepara el
+entorno y espera Enter para cerrarlo. Sin argumentos lo prepara vacío.
+`-ImportarCatalogo` y `-PrepararUsuarios` permiten inspeccionar fases anteriores.
+
+Smoke, carga y estrés continuo ya están ejecutados y sus HTML están guardados.
+Los resultados y la máquina están documentados en `docs/performance/LEEME.md`,
+incluida una comprobación de búsqueda Unicode reproducida y corregida en el feeder
+de futuras ejecuciones; los informes históricos conservan su resultado original. Para cerrar la entrega
+faltan confirmar/subir, revisar/integrar y publicar/enlazar los informes desde Pages.
+Resistencia, tamaños de catálogo y fallo de servicio corresponden a #127;
+el análisis de límites y mejoras, a #128.
+
+La preparación exporta también `textoBusqueda = lower(titulo)` desde PostgreSQL.
+Gatling busca por ese texto para que el recorrido positivo use la misma conversión
+a minúsculas que la BD (por ejemplo, con la I turca `İ`). El título original se conserva.
+Los datos anteriores sin ese campo deben regenerarse con el lanzador.
+
+La CI ejecuta JUnit y las comprobaciones PowerShell de performance en Windows,
+sin lanzar Gatling ni Docker. `src/test/resources/busqueda-unicode.sql` conserva
+la reproducción mínima PostgreSQL del caso Unicode, sin modificar tablas.

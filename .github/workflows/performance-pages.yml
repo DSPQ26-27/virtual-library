@@ -1,0 +1,32 @@
+name: Informes de rendimiento - Pages
+
+# Solo publica los HTML ya revisados; no ejecuta pruebas de carga en GitHub.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: github-pages
+  cancel-in-progress: false
+
+jobs:
+  publicar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: github-pages
+      url: ${{ steps.publicar.outputs.page_url }}performance/
+    steps:
+      - uses: actions/checkout@v7
+      - name: Exigir informes generados
+        run: test -n "$(find docs/performance -mindepth 2 -name resumen.json -print -quit)"
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: docs
+      - uses: actions/deploy-pages@v4
+        id: publicar
