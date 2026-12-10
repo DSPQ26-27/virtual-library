@@ -14,6 +14,10 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
+/**
+ * Lógica de la administración de usuarios: búsqueda, activación y cambio de rol, comprobando que
+ * quien actúa sigue siendo un administrador activo.
+ */
 @Service
 @Transactional(readOnly = true)
 public class AdministracionUsuariosService {
@@ -25,6 +29,7 @@ public class AdministracionUsuariosService {
     private final UsuarioRepository usuarios;
     public AdministracionUsuariosService(UsuarioRepository usuarios) { this.usuarios = usuarios; }
 
+    /** Búsqueda paginada por nombre o correo; 400 si la página o el tamaño no son válidos. */
     public Page<Cuenta> listar(long actor, String q, int page, int size) {
         exigirAdmin(usuarios.findById(actor).orElse(null));
         if (page < 0 || size < 1 || size > 100 || (long) page * size > Integer.MAX_VALUE || q.length() > 254)
@@ -33,6 +38,7 @@ public class AdministracionUsuariosService {
             PageRequest.of(page, size, Sort.by("nombre", "id"))).map(Cuenta::de);
     }
 
+    /** Activa o desactiva una cuenta; nadie puede desactivar la suya. */
     @Transactional
     public Cuenta estado(long actor, long id, boolean activo) {
         Usuario u = cuentaBloqueada(actor, id);
@@ -42,6 +48,7 @@ public class AdministracionUsuariosService {
         return Cuenta.de(u);
     }
 
+    /** Cambia el rol de una cuenta; un administrador no puede quitarse el suyo. */
     @Transactional
     public Cuenta rol(long actor, long id, String rol) {
         Usuario u = cuentaBloqueada(actor, id);

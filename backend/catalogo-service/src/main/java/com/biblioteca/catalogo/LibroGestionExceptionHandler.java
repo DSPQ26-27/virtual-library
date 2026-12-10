@@ -17,6 +17,7 @@ public class LibroGestionExceptionHandler {
 
     public record ErrorResponse(String message, Map<String, String> errors) {}
 
+    /** Campos que no pasan la validación: 400 con el error de cada campo. */
     @ExceptionHandler(MethodArgumentNotValidException.class)           // datos no válidos -> 400
     public ResponseEntity<ErrorResponse> datosNoValidos(MethodArgumentNotValidException ex) {
         Map<String, String> errors = new LinkedHashMap<>();
@@ -31,6 +32,7 @@ public class LibroGestionExceptionHandler {
             .body(new ErrorResponse("Revisa los datos del libro.", errors));
     }
 
+    /** Cuerpo vacío, JSON mal formado o id no numérico: 400. */
     @ExceptionHandler({HttpMessageNotReadableException.class,
                        MethodArgumentTypeMismatchException.class})  // JSON roto o id no numérico -> 400
     public ResponseEntity<ErrorResponse> peticionNoValida() {
@@ -38,12 +40,14 @@ public class LibroGestionExceptionHandler {
             .body(new ErrorResponse("Revisa los datos del libro.", Map.of()));
     }
 
+    /** Libro inexistente: 404. */
     @ExceptionHandler(LibroNoEncontradoException.class)                 // -> 404
     public ResponseEntity<ErrorResponse> noEncontrado(LibroNoEncontradoException ex) {
         return ResponseEntity.status(HttpStatus.NOT_FOUND)
             .body(new ErrorResponse(ex.getMessage(), Map.of()));
     }
 
+    /** ISBN repetido: 409. */
     @ExceptionHandler(IsbnDuplicadoException.class)                     // -> 409
     public ResponseEntity<ErrorResponse> isbnDuplicado(IsbnDuplicadoException ex) {
         return ResponseEntity.status(HttpStatus.CONFLICT)

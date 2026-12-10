@@ -13,6 +13,7 @@ public final class LibroSpecifications {
 
     private LibroSpecifications() {}
 
+    /** Construye el WHERE combinando solo los filtros que vienen informados. */
     public static Specification<Libro> filtrar(String texto, String categoria, VistaCatalogo vista) {
         return (libro, query, cb) -> {
             List<Predicate> condiciones = new ArrayList<>();

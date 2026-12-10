@@ -30,16 +30,19 @@ public class ImportacionInternaController {
         this.sincronizacion = sincronizacion;
     }
 
+    /** {@code POST /internal/importacion/lotes}: guarda un lote de libros importados (idempotente). */
     @PostMapping("/internal/importacion/lotes")
     public ResultadoLote importar(@RequestBody @Valid LoteImportacion lote) {
         return lotes.importar(lote.libros());
     }
 
+    /** {@code GET /internal/importacion/recuento}: cuántos libros hay en el catálogo. */
     @GetMapping("/internal/importacion/recuento")
     public Map<String, Long> recuento() {
         return Map.of("libros", lotes.contarLibros());
     }
 
+    /** {@code POST /internal/importacion/sincronizacion}: da de alta en Préstamos las copias del catálogo. */
     @PostMapping("/internal/importacion/sincronizacion")
     public Map<String, Integer> sincronizar() {
         return Map.of("ejemplares", sincronizacion.sincronizar());

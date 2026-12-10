@@ -12,18 +12,21 @@ import org.springframework.web.method.annotation.MethodArgumentTypeMismatchExcep
 @RestControllerAdvice
 public class ImportacionExceptionHandler {
 
+    /** Importación inexistente: 404. */
     @ExceptionHandler(ImportacionNoEncontradaException.class)
     public ProblemDetail noEncontrada(ImportacionNoEncontradaException ex, HttpServletRequest request) {
         return RespuestasErrorSeguridad.problema(HttpStatus.NOT_FOUND, "IMPORTACION_NO_ENCONTRADA", ex.getMessage(),
             request.getRequestURI());
     }
 
+    /** Ya hay una importación en curso: 409. */
     @ExceptionHandler(ImportacionEnCursoException.class)
     public ProblemDetail enCurso(ImportacionEnCursoException ex, HttpServletRequest request) {
         return RespuestasErrorSeguridad.problema(HttpStatus.CONFLICT, "IMPORTACION_EN_CURSO", ex.getMessage(),
             request.getRequestURI());
     }
 
+    /** Id no numérico: 400. */
     @ExceptionHandler(MethodArgumentTypeMismatchException.class)
     public ProblemDetail datosNoValidos(MethodArgumentTypeMismatchException ex, HttpServletRequest request) {
         return RespuestasErrorSeguridad.problema(HttpStatus.BAD_REQUEST, "DATOS_NO_VALIDOS", "Datos no válidos.",

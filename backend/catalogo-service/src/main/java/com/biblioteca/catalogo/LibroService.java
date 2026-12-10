@@ -25,11 +25,16 @@ public class LibroService {
         this.ejemplares = ejemplares;
     }
 
+    /** Lista de categorías distintas del catálogo. */
     @Transactional(readOnly = true)
     public List<String> listarCategorias() {
         return libros.findCategorias();
     }
 
+    /**
+     * Busca una página de libros con los filtros indicados y marca cuáles tienen alguna copia
+     * disponible (una sola consulta para toda la página).
+     */
     @Transactional(readOnly = true)
     public PaginaLibrosResponse buscar(String texto, String categoria, VistaCatalogo vista, Pageable pedida) {
         // 1. PostgreSQL devuelve solo la página pedida (LIMIT/OFFSET) y el total (COUNT)

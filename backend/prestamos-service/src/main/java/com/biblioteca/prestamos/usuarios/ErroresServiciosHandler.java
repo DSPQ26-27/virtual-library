@@ -17,6 +17,7 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 @Order(Ordered.LOWEST_PRECEDENCE)
 public class ErroresServiciosHandler {
 
+    /** Un servicio del que depende la operación no responde: 503 {@code SERVICIO_NO_DISPONIBLE}. */
     @ExceptionHandler(ServicioNoDisponibleException.class)
     public ProblemDetail servicioNoDisponible(ServicioNoDisponibleException ex, HttpServletRequest request) {
         ProblemDetail problema = RespuestasErrorSeguridad.problema(HttpStatus.SERVICE_UNAVAILABLE,
@@ -25,6 +26,7 @@ public class ErroresServiciosHandler {
         return problema;
     }
 
+    /** El usuario del token no existe en Usuarios: 403 {@code USUARIO_NO_VALIDO}. */
     @ExceptionHandler(UsuarioNoValidoException.class)
     public ProblemDetail usuarioNoValido(UsuarioNoValidoException ex, HttpServletRequest request) {
         return RespuestasErrorSeguridad.problema(HttpStatus.FORBIDDEN, "USUARIO_NO_VALIDO", ex.getMessage(),

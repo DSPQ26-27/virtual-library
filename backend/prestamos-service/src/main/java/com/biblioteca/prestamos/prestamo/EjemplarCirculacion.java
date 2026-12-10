@@ -57,8 +57,10 @@ public class EjemplarCirculacion {
         return activo && !libroRetirado && DISPONIBLE.equals(estado);
     }
 
+    /** Marca la copia como PRESTADO (sube la versión). */
     public void prestar() { cambiarEstado(PRESTADO); }
 
+    /** Marca la copia como DISPONIBLE (sube la versión). */
     public void liberar() { cambiarEstado(DISPONIBLE); }
 
     /** Cambia el estado y la versión solo si cambia algo (las repeticiones no generan avisos). */
@@ -72,8 +74,10 @@ public class EjemplarCirculacion {
         return true;
     }
 
+    /** Alta o baja de la copia en circulación (lo pide Catálogo). */
     public void setActivo(boolean activo) { this.activo = activo; }
 
+    /** El libro se ha retirado del catálogo: la copia deja de poder prestarse. */
     public void retirarLibro() { this.libroRetirado = true; }
 
     /** Copia del código de la ficha de Catálogo; null deja el que hubiera. */

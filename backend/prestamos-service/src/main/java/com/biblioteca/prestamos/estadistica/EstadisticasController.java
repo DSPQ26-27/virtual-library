@@ -8,6 +8,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+/** Estadísticas de la biblioteca (US16), en {@code /api/prestamos/estadisticas}. Solo LIBRARIAN y ADMIN. */
 @RestController
 @RequestMapping("/api/prestamos/estadisticas")
 @Tag(name = "Estadísticas", description = "Estadísticas reales de la biblioteca para LIBRARIAN y ADMIN")
@@ -20,6 +21,7 @@ public class EstadisticasController {
 
     public EstadisticasController(EstadisticasService estadisticas) { this.estadisticas = estadisticas; }
 
+    /** {@code GET /api/prestamos/estadisticas/resumen}: número de préstamos activos y vencidos. */
     @GetMapping("/resumen")
     @Operation(summary = "Número de préstamos activos y vencidos",
         description = "Solo LIBRARIAN y ADMIN. Activos son pendientes dentro de plazo; vencidos son pendientes "
@@ -29,6 +31,7 @@ public class EstadisticasController {
     @ApiResponse(responseCode = "200", description = "Recuentos reales; ambos son cero si no hay pendientes")
     public ResumenEstadisticasResponse resumen() { return estadisticas.resumen(); }
 
+    /** {@code GET /api/prestamos/estadisticas/libros-mas-prestados}: los diez libros más prestados. */
     @GetMapping("/libros-mas-prestados")
     @Operation(summary = "Los diez libros más prestados",
         description = "Solo LIBRARIAN y ADMIN. Ranking histórico por número de préstamos descendente e id de libro "

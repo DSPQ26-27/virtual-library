@@ -20,6 +20,7 @@ import org.springframework.web.service.invoker.HttpServiceProxyFactory;
 @Configuration
 public class CirculacionClientConfig {
 
+    /** Crea el cliente de la API interna de circulación de Préstamos. */
     @Bean
     @ConditionalOnMissingBean(CirculacionClient.class)
     public CirculacionClient circulacionClient(

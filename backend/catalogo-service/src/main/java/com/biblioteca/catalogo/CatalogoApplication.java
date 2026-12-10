@@ -7,6 +7,7 @@ import org.springframework.boot.autoconfigure.SpringBootApplication;
 @SpringBootApplication
 public class CatalogoApplication {
 
+    /** Arranca el servicio de Catálogo (puerto 8082). */
     public static void main(String[] args) {
         SpringApplication.run(CatalogoApplication.class, args);
     }

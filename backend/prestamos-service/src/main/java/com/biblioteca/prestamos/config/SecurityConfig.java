@@ -11,9 +11,18 @@ import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
 import org.springframework.security.web.csrf.CsrfTokenRepository;
 
+/**
+ * Reglas de acceso del servicio de Préstamos. Valida el JWT de la cookie (no emite tokens: eso es de
+ * Usuarios), exige CSRF en las escrituras públicas y el token interno en {@code /internal/**}.
+ */
 @Configuration
 public class SecurityConfig {
 
+    /**
+     * Cadena de filtros: quién puede llamar a cada ruta. Estudiantes: pedir, devolver y renovar
+     * préstamos, lista de espera y avisos; personal (LIBRARIAN y ADMIN): supervisión y estadísticas;
+     * ADMIN: {@code /api/admin/**} (reglas de préstamo). Cualquier otra ruta exige estar autenticado.
+     */
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http, SeguridadComun seguridadComun,
             CsrfTokenRepository csrfTokenRepository) throws Exception {

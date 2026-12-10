@@ -76,25 +76,30 @@ public class Importacion {
         this.solicitadaPor = solicitadaPor;
     }
 
+    /** Pasa a EN_CURSO y guarda la hora de inicio. */
     public void iniciar() {
         estado = EstadoImportacion.EN_CURSO;
         iniciadaEn = LocalDateTime.now();
     }
 
+    /** Anota cuántas filas tiene el CSV. */
     public void leidas(int filas) { filasTotales = filas; }
 
+    /** Suma el resultado de un lote enviado a Catálogo. */
     public void loteEnviado(int filas, int insertados, int existentes) {
         filasProcesadas += filas;
         librosInsertados += insertados;
         librosExistentes += existentes;
     }
 
+    /** Termina bien: COMPLETADA, con las copias sincronizadas. */
     public void completar(int ejemplares) {
         ejemplaresSincronizados = ejemplares;
         estado = EstadoImportacion.COMPLETADA;
         finalizadaEn = LocalDateTime.now();
     }
 
+    /** Termina mal: FALLIDA, con los motivos. */
     public void fallar(List<String> motivos) {
         List<String> guardados = motivos.size() > MAX_ERRORES ? motivos.subList(0, MAX_ERRORES) : motivos;
         StringBuilder texto = new StringBuilder(String.join("\n", guardados));
@@ -106,6 +111,7 @@ public class Importacion {
         finalizadaEn = LocalDateTime.now();
     }
 
+    /** Indica si ya ha acabado (COMPLETADA o FALLIDA). */
     public boolean terminada() {
         return estado == EstadoImportacion.COMPLETADA || estado == EstadoImportacion.FALLIDA;
     }

@@ -12,6 +12,10 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
+/**
+ * Avisos de los estudiantes (US15): consulta, marcado como leído y creación. Los avisos de una
+ * operación se guardan en su misma transacción; los de vencimiento los crea una tarea programada.
+ */
 @Service
 public class AvisoService {
     private static final DateTimeFormatter FECHA = DateTimeFormatter.ofPattern("dd/MM/uuuu");
@@ -23,11 +27,13 @@ public class AvisoService {
         this.avisos = avisos; this.prestamos = prestamos; this.coordinacion = coordinacion;
     }
 
+    /** Avisos del estudiante, del más reciente al más antiguo. */
     @Transactional(readOnly = true)
     public List<Aviso> listar(long destinatarioId) {
         return avisos.findByDestinatarioIdOrderByFechaDescIdDesc(destinatarioId);
     }
 
+    /** Marca como leído un aviso propio; 404 si no existe o es de otro estudiante. */
     @Transactional
     public void marcarLeido(long destinatarioId, long id) {
         avisos.findByIdAndDestinatarioId(id, destinatarioId)
@@ -35,6 +41,7 @@ public class AvisoService {
             .marcarLeido();
     }
 
+    /** Marca como leídos todos los avisos del estudiante. */
     @Transactional
     public void marcarTodosLeidos(long destinatarioId) {
         avisos.marcarTodosLeidos(destinatarioId);

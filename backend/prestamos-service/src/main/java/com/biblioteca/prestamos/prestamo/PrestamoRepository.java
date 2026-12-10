@@ -13,6 +13,7 @@ import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+/** Acceso a la tabla {@code prestamos}: búsquedas, recuentos y consultas de supervisión y estadísticas. */
 public interface PrestamoRepository extends JpaRepository<Prestamo, Long> {
 
     /** US16: ambos contadores usan el mismo instante, sin cargar los préstamos. */

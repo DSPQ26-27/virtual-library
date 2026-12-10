@@ -7,6 +7,7 @@ import org.springframework.boot.autoconfigure.SpringBootApplication;
 @SpringBootApplication
 public class GatewayApplication {
 
+    /** Arranca el gateway (puerto 8080). */
     public static void main(String[] args) {
         SpringApplication.run(GatewayApplication.class, args);
     }

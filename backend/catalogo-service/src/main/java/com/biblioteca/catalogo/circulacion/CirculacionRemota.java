@@ -29,6 +29,7 @@ public class CirculacionRemota {
         this.cliente = cliente;
     }
 
+    /** Alta, baja o cambio de estado de una copia en Préstamos; devuelve su estado de circulación. */
     @Retryable(predicate = FalloTransitorio.class,
         maxRetriesString = "${servicios.prestamos.reintentos:1}",
         delayString = "${servicios.prestamos.reintento-espera-ms:200}",
@@ -49,6 +50,7 @@ public class CirculacionRemota {
         }
     }
 
+    /** Pide a Préstamos que deje de prestar todas las copias de un libro. */
     @Retryable(predicate = FalloTransitorio.class,
         maxRetriesString = "${servicios.prestamos.reintentos:1}",
         delayString = "${servicios.prestamos.reintento-espera-ms:200}",

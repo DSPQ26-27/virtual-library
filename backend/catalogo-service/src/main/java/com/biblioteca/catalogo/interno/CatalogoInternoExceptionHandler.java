@@ -18,12 +18,14 @@ import org.springframework.web.method.annotation.MethodArgumentTypeMismatchExcep
     com.biblioteca.catalogo.importacion.ImportacionInternaController.class})
 public class CatalogoInternoExceptionHandler {
 
+    /** Libro inexistente: 404. */
     @ExceptionHandler(LibroNoEncontradoException.class)
     public ProblemDetail noEncontrado(LibroNoEncontradoException ex, HttpServletRequest request) {
         return RespuestasErrorSeguridad.problema(HttpStatus.NOT_FOUND, "LIBRO_NO_ENCONTRADO", ex.getMessage(),
             request.getRequestURI());
     }
 
+    /** Petición mal formada: 400 {@code DATOS_NO_VALIDOS}. */
     @ExceptionHandler({MethodArgumentNotValidException.class, HandlerMethodValidationException.class,
         HttpMessageNotReadableException.class, MethodArgumentTypeMismatchException.class,
         ConstraintViolationException.class})

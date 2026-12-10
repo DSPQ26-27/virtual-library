@@ -73,6 +73,7 @@ public class ConfiguracionPrestamosController {
         this.configuracion = configuracion;
     }
 
+    /** {@code GET /api/admin/configuracion-prestamos}: reglas vigentes y quién y cuándo las cambió. */
     @GetMapping
     @Operation(summary = "Consultar la configuración vigente",
         description = "Devuelve las reglas de préstamo en vigor y quién y cuándo las cambió por última vez. "
@@ -82,6 +83,10 @@ public class ConfiguracionPrestamosController {
         return ConfiguracionResponse.de(configuracion.vigente());
     }
 
+    /**
+     * {@code PUT /api/admin/configuracion-prestamos}: sustituye las tres reglas y guarda el administrador
+     * y la fecha. Responde 200 con la nueva configuración o 400 si algún valor falta o está fuera de límites.
+     */
     @PutMapping
     @Operation(summary = "Modificar la configuración",
         description = "Sustituye las tres reglas y registra al administrador autenticado y la fecha del cambio. "

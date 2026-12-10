@@ -69,6 +69,7 @@ class SaludServicios implements DisposableBean {
         }
     }
 
+    /** Al parar el gateway, cierra el cliente y los hilos de las consultas de salud. */
     @Override
     public void destroy() {
         cliente.shutdownNow();

@@ -18,11 +18,13 @@ public class LibroGestionService {
         this.circulacion = circulacion;
     }
 
+    /** Ficha completa de un libro. */
     @Transactional(readOnly = true)
     public LibroDetalleResponse obtener(Long id) {
         return LibroDetalleResponse.from(buscar(id));
     }
 
+    /** Crea un libro comprobando que el ISBN no esté repetido. */
     @Transactional
     public LibroDetalleResponse crear(LibroRequest datos) {
         comprobarIsbnLibre(datos.isbn(), null);
@@ -32,6 +34,7 @@ public class LibroGestionService {
         return guardar(libro);                 // origen MANUAL y retirado false por defecto
     }
 
+    /** Modifica un libro comprobando que el ISBN no esté repetido. */
     @Transactional
     public LibroDetalleResponse editar(Long id, LibroRequest datos) {
         Libro libro = buscar(id);
@@ -40,6 +43,9 @@ public class LibroGestionService {
         return guardar(libro);
     }
 
+    /**
+     * Retira el libro (sin borrarlo) y pide a Préstamos que deje de prestar sus copias; si no responde, 503 y no cambia nada.
+     */
     @Transactional
     public void retirar(Long id) {
         buscar(id).retirar();                  // retirada lógica: sin DELETE en la base de datos

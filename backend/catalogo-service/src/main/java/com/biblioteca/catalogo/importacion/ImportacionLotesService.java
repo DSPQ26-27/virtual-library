@@ -34,6 +34,7 @@ public class ImportacionLotesService {
         this.jdbc = jdbc;
     }
 
+    /** Inserta los libros nuevos del lote con sus materias; los que ya existen no se tocan. */
     @Transactional
     public ResultadoLote importar(List<LibroImportado> lote) {
         if (lote.isEmpty()) return new ResultadoLote(0, 0, 0, 0);

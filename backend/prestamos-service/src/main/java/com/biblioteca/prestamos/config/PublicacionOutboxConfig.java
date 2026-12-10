@@ -18,6 +18,7 @@ public class PublicacionOutboxConfig {
     public PublicacionOutboxConfig(OutboxPublicador publicador) { this.publicador = publicador; }
 
     // El trabajo vive en la configuración condicional: activar otro planificador no reactiva el outbox.
+    /** Cada pocos segundos envía a Catálogo los cambios de estado pendientes del outbox. */
     @Scheduled(fixedDelayString = "${outbox.intervalo:3s}", initialDelayString = "${outbox.retraso-inicial:5s}")
     public void publicar() { publicador.publicarProgramado(); }
 }

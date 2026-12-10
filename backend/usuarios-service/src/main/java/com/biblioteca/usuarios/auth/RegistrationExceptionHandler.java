@@ -16,6 +16,7 @@ public class RegistrationExceptionHandler {
 
     public record ErrorResponse(String message, Map<String, String> errors) {}
 
+    /** Campos que no pasan la validación: 400 con el error de cada campo. */
     @ExceptionHandler(MethodArgumentNotValidException.class)
     public ResponseEntity<ErrorResponse> invalidData(MethodArgumentNotValidException ex) {
         Map<String, String> errors = new LinkedHashMap<>();
@@ -31,6 +32,7 @@ public class RegistrationExceptionHandler {
             .body(new ErrorResponse("Revisa los datos del formulario.", errors));
     }
 
+    /** Cuerpo vacío o JSON mal formado: 400. */
     @ExceptionHandler(HttpMessageNotReadableException.class)
     public ResponseEntity<ErrorResponse> unreadableBody() {
         // JSON mal formado: 400 sin detalles técnicos.
@@ -38,6 +40,7 @@ public class RegistrationExceptionHandler {
             .body(new ErrorResponse("Revisa los datos del formulario.", Map.of()));
     }
 
+    /** Correo ya registrado: 409. */
     @ExceptionHandler(EmailAlreadyRegisteredException.class)
     public ResponseEntity<ErrorResponse> duplicateEmail(EmailAlreadyRegisteredException ex) {
         return ResponseEntity.status(HttpStatus.CONFLICT)

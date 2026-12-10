@@ -22,6 +22,7 @@ public class TokensRevocadosEnMemoria implements TokensRevocados {
         this.clock = clock;
     }
 
+    /** Anula un token hasta su caducidad (después ya no hace falta recordarlo). */
     @Override
     public void revocar(String jti, Instant expiracion) {
         Instant ahora = clock.instant();
@@ -31,6 +32,7 @@ public class TokensRevocadosEnMemoria implements TokensRevocados {
         }
     }
 
+    /** Indica si el token se anuló con un logout. */
     @Override
     public boolean estaRevocado(String jti) {
         Instant caducidad = revocados.get(jti);

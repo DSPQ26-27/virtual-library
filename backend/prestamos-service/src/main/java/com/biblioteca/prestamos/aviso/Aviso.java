@@ -6,6 +6,11 @@ import java.time.LocalDateTime;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
+/**
+ * Aviso para un estudiante sobre uno de sus préstamos (US15): préstamo realizado, vencimiento
+ * próximo, devolución o reserva disponible. La clave del evento es única, así que el mismo aviso
+ * no se crea dos veces.
+ */
 @Entity
 @Table(name = "avisos")
 public class Aviso {
@@ -48,5 +53,6 @@ public class Aviso {
     public LocalDateTime getFecha() { return fecha; }
     public boolean isLeido() { return leido; }
     public String getClaveEvento() { return claveEvento; }
+    /** Marca el aviso como leído (repetirlo no cambia nada). */
     public void marcarLeido() { leido = true; }
 }

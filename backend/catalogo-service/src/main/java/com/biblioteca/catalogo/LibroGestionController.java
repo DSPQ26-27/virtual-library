@@ -26,17 +26,24 @@ public class LibroGestionController {
         this.gestion = gestion;
     }
 
+    /** {@code GET /api/libros/{id}}: ficha completa del libro; 404 si no existe. */
     @GetMapping("/{id}")
     public LibroDetalleResponse obtener(@PathVariable Long id) {
         return gestion.obtener(id);
     }
 
+    /**
+     * {@code POST /api/libros}: crea un libro (201); 400 si los datos no son válidos; 409 si el ISBN ya existe.
+     */
     @PostMapping
     public ResponseEntity<LibroDetalleResponse> crear(@Valid @RequestBody LibroRequest datos) {
         LibroDetalleResponse creado = gestion.crear(datos);
         return ResponseEntity.created(URI.create("/api/libros/" + creado.id())).body(creado);
     }
 
+    /**
+     * {@code PUT /api/libros/{id}}: modifica los datos del libro; 404 si no existe; 409 si el ISBN ya existe.
+     */
     @PutMapping("/{id}")
     public LibroDetalleResponse editar(@PathVariable Long id, @Valid @RequestBody LibroRequest datos) {
         return gestion.editar(id, datos);

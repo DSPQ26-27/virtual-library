@@ -14,6 +14,7 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 @Order(Ordered.HIGHEST_PRECEDENCE)
 public class ErroresServiciosHandler {
 
+    /** Préstamos no responde: 503 {@code SERVICIO_NO_DISPONIBLE}. */
     @ExceptionHandler(ServicioNoDisponibleException.class)
     public ProblemDetail servicioNoDisponible(ServicioNoDisponibleException ex, HttpServletRequest request) {
         ProblemDetail problema = RespuestasErrorSeguridad.problema(HttpStatus.SERVICE_UNAVAILABLE,

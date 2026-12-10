@@ -16,6 +16,10 @@ import org.springframework.security.web.csrf.CsrfTokenRepository;
 @Configuration
 public class SecurityConfig {
 
+    /**
+     * Cadena de filtros: consultar libros y ejemplares, cualquier usuario autenticado; crear, editar y
+     * retirar, solo LIBRARIAN y ADMIN (con CSRF); {@code /internal/**}, solo con el token interno.
+     */
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http, SeguridadComun seguridadComun,
             CsrfTokenRepository csrfTokenRepository) throws Exception {

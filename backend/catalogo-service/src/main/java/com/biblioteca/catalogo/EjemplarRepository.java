@@ -11,6 +11,7 @@ import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+/** Acceso a la tabla {@code ejemplares}: copias de cada libro y qué libros tienen alguna prestable. */
 public interface EjemplarRepository extends JpaRepository<Ejemplar, Long> {
 
     List<Ejemplar> findByLibroIdOrderByIdAsc(Long libroId);

@@ -44,6 +44,7 @@ public class ImportacionAutomatica implements ApplicationRunner {
         this.espera = espera;
     }
 
+    /** Al arrancar: si Catálogo tiene menos libros de los esperados, lanza la importación. */
     @Override
     public void run(ApplicationArguments args) {
         ejecutor.execute(this::comprobarEImportar);

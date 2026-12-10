@@ -38,12 +38,16 @@ public class CatalogoInternoController {
         this.libros = libros;
     }
 
+    /**
+     * {@code PUT /internal/ejemplares/estado}: aplica los avisos del outbox de Préstamos a la réplica de estados.
+     */
     @PutMapping("/internal/ejemplares/estado")
     public Map<String, Integer> actualizarEstados(
             @RequestBody @NotNull @Size(max = 5000) List<@Valid @NotNull EstadoEjemplarAviso> avisos) {
         return Map.of("aplicados", replica.aplicar(avisos));
     }
 
+    /** {@code GET /internal/libros/{id}/resumen}: título y si está retirado; 404 si no existe. */
     @GetMapping("/internal/libros/{id}/resumen")
     @Transactional(readOnly = true)
     public ResponseEntity<LibroResumen> resumen(@PathVariable long id) {

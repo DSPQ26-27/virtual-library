@@ -10,6 +10,10 @@ import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.userdetails.User;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
 
+/**
+ * Adaptador entre la entidad Usuario y Spring Security: lo que el login necesita (correo, hash,
+ * rol, activa) y los datos que van en el JWT (id, nombre, rol).
+ */
 public class LibraryUserDetails extends User implements UsuarioAutenticado {
 
     private static final long serialVersionUID = 1L;

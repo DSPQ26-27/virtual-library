@@ -13,6 +13,7 @@ import org.springframework.context.annotation.Configuration;
 @Configuration
 public class EjecutorConfig {
 
+    /** Ejecutor de un solo hilo para las importaciones (en las pruebas, en el mismo hilo). */
     @Bean(name = "importacionEjecutor")
     public Executor importacionEjecutor(@Value("${importacion.en-segundo-plano:true}") boolean enSegundoPlano) {
         if (!enSegundoPlano) return Runnable::run;

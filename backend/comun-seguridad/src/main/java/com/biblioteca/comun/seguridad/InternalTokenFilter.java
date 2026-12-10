@@ -33,12 +33,16 @@ public class InternalTokenFilter extends OncePerRequestFilter {
         this.errores = errores;
     }
 
+    /** Solo actúa en las rutas {@code /internal/**}. */
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {
         String ruta = request.getRequestURI().substring(request.getContextPath().length());
         return !(ruta.equals("/internal") || ruta.startsWith(PREFIJO));
     }
 
+    /**
+     * Compara la cabecera X-Internal-Token con el token configurado: si coincide, rol INTERNAL; si no, 401.
+     */
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws ServletException, IOException {

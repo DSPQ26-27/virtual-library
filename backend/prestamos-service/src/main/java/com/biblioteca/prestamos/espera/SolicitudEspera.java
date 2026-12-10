@@ -42,10 +42,12 @@ public class SolicitudEspera {
     public LocalDateTime getFechaSolicitud() { return fechaSolicitud; }
     public EstadoSolicitudEspera getEstado() { return estado; }
 
+    /** La solicitud ha recibido una copia devuelta: pasa a ASIGNADA. */
     public void asignar() {
         estado = EstadoSolicitudEspera.ASIGNADA;
     }
 
+    /** El estudiante la retira de la cola: pasa a CANCELADA. */
     public void cancelar() {
         estado = EstadoSolicitudEspera.CANCELADA;
     }

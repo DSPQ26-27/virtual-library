@@ -15,6 +15,10 @@ import java.util.List;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
+/**
+ * Administración de usuarios (US17), en {@code /api/usuarios/admin}. Solo ADMIN; las escrituras
+ * necesitan el token CSRF en X-CSRF-TOKEN.
+ */
 @RestController
 @RequestMapping("/api/usuarios/admin")
 @Tag(name = "Administración de usuarios", description = "US17: solo ADMIN; escrituras con cookie y token CSRF en X-CSRF-TOKEN")
@@ -28,6 +32,7 @@ public class AdministracionUsuariosController {
     private final AdministracionUsuariosService usuarios;
     public AdministracionUsuariosController(AdministracionUsuariosService usuarios) { this.usuarios = usuarios; }
 
+    /** {@code GET /api/usuarios/admin?q=&page=&size=}: busca usuarios por nombre o correo, paginado. */
     @GetMapping
     @Operation(summary = "Listar y buscar usuarios", description = "Busca por nombre o correo sin distinguir mayúsculas; ordena por nombre e id. Página desde 0 y tamaño de 1 a 100.")
     public PaginaUsuarios listar(@Parameter(hidden = true) @AuthenticationPrincipal UsuarioAutenticado admin,
@@ -38,6 +43,10 @@ public class AdministracionUsuariosController {
             resultado.getTotalElements(), resultado.getTotalPages());
     }
 
+    /**
+     * {@code PATCH /api/usuarios/admin/{id}/activo}: activa o desactiva una cuenta (se conserva su historial).
+     * 404 si no existe; 409 si un administrador intenta desactivarse a sí mismo.
+     */
     @PatchMapping("/{id}/activo")
     @Operation(summary = "Activar o desactivar una cuenta", description = "Conserva el usuario y su historial. Requiere CSRF y prohíbe desactivar la cuenta propia.")
     @ApiResponses({@ApiResponse(responseCode = "404", description = "Usuario inexistente"),
@@ -47,6 +56,10 @@ public class AdministracionUsuariosController {
         return usuarios.estado(admin.getId(), id, cambio.activo());
     }
 
+    /**
+     * {@code PATCH /api/usuarios/admin/{id}/rol}: cambia el rol (STUDENT, LIBRARIAN o ADMIN).
+     * 404 si no existe; 409 si un administrador intenta quitarse su propio rol.
+     */
     @PatchMapping("/{id}/rol")
     @Operation(summary = "Asignar un rol", description = "Requiere CSRF. Admite STUDENT, LIBRARIAN, ADMIN y sus equivalencias en español. Prohíbe quitarse el rol ADMIN.")
     @ApiResponses({@ApiResponse(responseCode = "404", description = "Usuario inexistente"),
