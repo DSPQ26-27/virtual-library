@@ -34,7 +34,7 @@ la entidad ni la migración ajenas. Ver `autenticacion.md`.
 Desde backend, con JDK 21 y Maven:
 
 ```powershell
-mvn -Dtest=SecurityConfigTests test
+mvn -Dtest=SecurityConfigIntegrationTests test
 ```
 
 Las pruebas usan controladores y usuarios de prueba para verificar la cadena

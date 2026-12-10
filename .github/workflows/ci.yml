@@ -44,7 +44,7 @@ jobs:
           cache: maven
           cache-dependency-path: backend/**/pom.xml
       - name: Compilar, probar y comprobar la cobertura del módulo (JaCoCo >= 80 %)
-        run: mvn --batch-mode --no-transfer-progress -pl ${{ matrix.modulo }} -am verify
+        run: mvn --batch-mode --no-transfer-progress -pl ${{ matrix.modulo }} -am '-Dtest=*UnitTests,*IntegrationTests' verify
       - name: Publicar informes de pruebas y cobertura del módulo
         if: always()
         uses: actions/upload-artifact@v7

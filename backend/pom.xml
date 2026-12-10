@@ -90,6 +90,17 @@
 			</plugins>
 		</pluginManagement>
 		<plugins>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-surefire-plugin</artifactId>
+                <configuration>
+                    <includes>
+                        <include>**/*UnitTests.java</include>
+                        <include>**/*IntegrationTests.java</include>
+                        <include>**/*IT.java</include>
+                    </includes>
+                </configuration>
+            </plugin>
 			<!--
 				JaCoCo en todos los módulos: agente antes de las pruebas, informe tras "test"
 				y comprobación de cobertura en "verify". Los módulos sin pruebas no generan

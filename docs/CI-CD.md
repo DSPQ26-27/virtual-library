@@ -27,7 +27,8 @@ flowchart LR
 ## Comprobaciones
 
 - **Backend** compila y ejecuta las pruebas habituales de JUnit y Mockito y las
-  pruebas de integración H2 con `mvn verify`. JaCoCo comprueba la cobertura.
+  pruebas de integración H2 con `mvn '-Dtest=*UnitTests,*IntegrationTests' verify`. JaCoCo comprueba la cobertura.
+  El filtro mantiene PostgreSQL en su job propio; `mvn test` sin filtro sí incluye `*IT`.
 - **PostgreSQL** comprueba Docker y ejecuta las clases `*Postgres*IT` mediante
   Testcontainers y PostgreSQL 17. Es una base temporal propia; no usa la base
   de desarrollo. JaCoCo se omite en este job para mantener separado el informe H2.

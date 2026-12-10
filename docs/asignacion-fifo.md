@@ -49,7 +49,7 @@ la biblioteca. Esta decisión limita la capacidad ante muchas operaciones a la v
 ## Validación
 
 Desde backend, ejecutar .\mvnw.cmd test.
-AsignacionFifoTests comprueba el orden FIFO, el historial y el plazo de 30 días,
+AsignacionFifoIntegrationTests comprueba el orden FIFO, el historial y el plazo de 30 días,
 estudiantes inactivos, vencimientos, límite de cinco, cambios de rol, libros
 retirados y dos devoluciones simultáneas hacia un estudiante con cuatro préstamos.
 

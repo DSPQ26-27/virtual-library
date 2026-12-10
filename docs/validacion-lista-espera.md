@@ -12,9 +12,9 @@ Validación ejecutada el 18 de noviembre de 2026.
 | Lint y compilación de Vite | Correctos |
 | Interfaz en Edge headless con API simulada | Correcta, sin errores JavaScript |
 
-La omisión en H2 corresponde a una prueba existente de DevolucionServiceTests
+La omisión en H2 corresponde a una prueba existente de DevolucionServiceIntegrationTests
 que solo se ejecuta si detecta PostgreSQL. Las 21 pruebas ejecutadas en PostgreSQL
-son AsignacionFifoTests, ConcurrenciaEsperaTests y SolicitudEsperaIntegrationTests.
+son AsignacionFifoIntegrationTests, ConcurrenciaEsperaIntegrationTests y SolicitudEsperaIntegrationTests.
 
 Se creó una base temporal independiente para la validación PostgreSQL. Flyway
 aplicó las migraciones reales, incluida la restricción de un préstamo activo por
@@ -59,7 +59,7 @@ Se verifica que las solicitudes y los préstamos coincidan con el resultado.
 
 Desde backend, ejecutar `.\mvnw.cmd test` para la suite completa en H2.
 Para ejecutar solo la lista de espera se puede usar
-`.\mvnw.cmd "-Dtest=AsignacionFifoTests,ConcurrenciaEsperaTests,SolicitudEsperaIntegrationTests" test`.
+`.\mvnw.cmd "-Dtest=AsignacionFifoIntegrationTests,ConcurrenciaEsperaIntegrationTests,SolicitudEsperaIntegrationTests" test`.
 
 Para repetirlas en PostgreSQL, crear una base vacía de pruebas y configurar
 SPRING_DATASOURCE_URL con su URL JDBC, SPRING_DATASOURCE_USERNAME,

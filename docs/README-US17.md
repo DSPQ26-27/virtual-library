@@ -80,7 +80,7 @@ Desde `backend`:
 mvn --batch-mode --no-transfer-progress -pl usuarios-service -am verify
 ```
 
-`AdministracionUsuariosServiceTests` cubre reglas, normalización, límites y
+`AdministracionUsuariosServiceUnitTests` cubre reglas, normalización, límites y
 protección propia. `AdministracionUsuariosIntegrationTests` usa Spring, H2 y
 cookies JWT/CSRF reales para comprobar persistencia, búsqueda, permisos, login,
 errores y el documento OpenAPI. Se complementan con los escenarios E2E de #153.

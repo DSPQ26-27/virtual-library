@@ -14,7 +14,7 @@ Boot y PostgreSQL: modelo de datos (#57), endpoint y reglas (#58) e interfaz (#5
 
 Tests de préstamos:
 
-- `backend/prestamos-service/src/test/java/com/biblioteca/prestamos/prestamo/PrestamoPersistenceTests.java` (9 tests)
+- `backend/prestamos-service/src/test/java/com/biblioteca/prestamos/prestamo/PrestamoPersistenceIntegrationTests.java` (9 tests)
 - `backend/prestamos-service/src/test/java/com/biblioteca/prestamos/prestamo/PrestamoIntegrationTests.java` (13 tests, 14 ejecuciones)
 - `frontend/tests/loans.test.js` (9 tests)
 
@@ -32,7 +32,7 @@ Tests de préstamos:
 | El libro deja de aparecer como disponible | Tests `trasPrestarLaUnicaCopiaElLibroDejaDeEstarDisponible` y `conOtraCopiaLibreElLibroSigueDisponible`; prueba manual desde la web | ✅ |
 | Dos solicitudes simultáneas no prestan el mismo ejemplar | Test `dosEstudiantesALaVezPorElUltimoEjemplarSoloUnoLoConsigue` y prueba del índice V10 en PostgreSQL | ✅ |
 | Los fallos no dejan préstamos a medias | En los rechazos de límite y bloqueo el ejemplar sigue DISPONIBLE (`permiteCincoPrestamosYRechazaElSexto`, `unPrestamoVencidoBloqueaYAlDevolverloSeDesbloquea`); dos INSERT en PostgreSQL con el segundo rechazado no dejan ninguna fila | ✅ |
-| La base de datos solo admite préstamos coherentes | Tests de reglas de `PrestamoPersistenceTests` (estado, devolución, vencimiento) | ✅ |
+| La base de datos solo admite préstamos coherentes | Tests de reglas de `PrestamoPersistenceIntegrationTests` (estado, devolución, vencimiento) | ✅ |
 | Permisos del endpoint | Tests `sinSesionDevuelve401`, `sinTokenCsrfDevuelve403` y `bibliotecariosYAdministradoresNoPuedenPedirPrestamos` | ✅ |
 | Datos no válidos y libro inexistente | Tests `losDatosNoValidosDevuelven400` y `unLibroInexistenteORetiradoDevuelve404` | ✅ |
 | La interfaz llama a la API con CSRF y muestra los errores del backend | Tests de `loans.test.js` | ✅ |

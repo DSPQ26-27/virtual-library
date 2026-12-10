@@ -77,7 +77,7 @@ espera. Detalles en [renovacion-prestamos.md](renovacion-prestamos.md).
 
 ## Pruebas
 
-`backend/prestamos-service/src/test/java/com/biblioteca/prestamos/prestamo/PrestamoPersistenceTests.java`
+`backend/prestamos-service/src/test/java/com/biblioteca/prestamos/prestamo/PrestamoPersistenceIntegrationTests.java`
 (9 tests, H2 con rollback):
 
 - Un préstamo nuevo se guarda `ACTIVO`, sin devolución y con vencimiento a 30 días.
