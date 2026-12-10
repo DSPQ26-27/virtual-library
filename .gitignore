@@ -20,3 +20,6 @@ Thumbs.db
 
 
 *.dump
+
+# Documentación generada (Doxygen, #130)
+build/

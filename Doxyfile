@@ -1,0 +1,45 @@
+# Configuración de Doxygen (#130). Desde la raíz del repo:  doxygen
+# Genera la web en build/html/index.html
+
+# ---------- 1. El proyecto ----------
+PROJECT_NAME           = "Biblioteca Virtual"
+PROJECT_BRIEF          = "Microservicios Spring Boot y React: usuarios, catálogo, préstamos e importación"
+OUTPUT_LANGUAGE        = Spanish
+OUTPUT_DIRECTORY       = build
+
+# ---------- 2. Qué lee ----------
+INPUT                  = docs/doxygen/inicio.md \
+                         docs/ARQUITECTURA-MICROSERVICIOS.md \
+                         docs/contrato-autenticacion.md \
+                         docs/contrato-registro.md \
+                         docs/contrato-catalogo.md \
+                         docs/contrato-gestion-catalogo.md \
+                         docs/contrato-prestamos.md \
+                         docs/modelo-prestamos.md \
+                         docs/renovacion-prestamos.md \
+                         docs/validacion-prestamos.md \
+                         docs/validacion-renovaciones.md \
+                         docs/validacion-supervision-prestamos.md \
+                         backend
+USE_MDFILE_AS_MAINPAGE = docs/doxygen/inicio.md
+INPUT_ENCODING         = UTF-8
+RECURSIVE              = YES
+FILE_PATTERNS          = *.java
+EXCLUDE_PATTERNS       = */src/test/* */target/*
+
+# ---------- 3. Cómo entiende el código ----------
+OPTIMIZE_OUTPUT_JAVA   = YES
+JAVADOC_AUTOBRIEF      = YES
+EXTRACT_ALL            = YES
+EXTRACT_PACKAGE        = YES
+EXTRACT_STATIC         = YES
+SOURCE_BROWSER         = YES
+WARN_IF_UNDOCUMENTED   = NO
+QUIET                  = YES
+
+# ---------- 4. Qué genera ----------
+GENERATE_HTML          = YES
+GENERATE_LATEX         = NO
+GENERATE_TREEVIEW      = YES
+HAVE_DOT               = YES
+DOT_IMAGE_FORMAT       = svg
