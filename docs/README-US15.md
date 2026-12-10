@@ -136,7 +136,7 @@ mvn --batch-mode --no-transfer-progress -pl prestamos-service -am "-Dtest=*Tests
 ```
 
 Se añaden ocho pruebas de integración/persistencia en `AvisoIntegrationTests`,
-dos casos de planificación en `PlanificadoresTests` y dos pruebas PostgreSQL en
+dos casos de planificación en `PlanificadoresIntegrationTests` y dos pruebas PostgreSQL en
 `PostgresAvisosIT`. Cubren los cuatro tipos, los límites del plazo, duplicados,
 lectura persistente, renovaciones, rollback, planificación independiente y dos
 revisiones simultáneas. Las bases son de pruebas; no se usan los datos locales.
@@ -155,7 +155,7 @@ mvn --batch-mode --no-transfer-progress -pl prestamos-service,gateway -am "-Dtes
 `AvisoApiIntegrationTests` usa Spring, H2, JWT válidos y pares cookie/cabecera CSRF
 del protocolo de Usuarios para comprobar aislamiento por estudiante, orden,
 lectura individual y masiva, idempotencia, lista vacía, errores, permisos y OpenAPI.
-`GatewayRoutingTests` comprueba el reenvío de GET/PATCH y las cookies/cabeceras;
+`GatewayRoutingIntegrationTests` comprueba el reenvío de GET/PATCH y las cookies/cabeceras;
 `PostgresAvisosIT` comprueba también el filtro de destinatario y la lectura masiva
 en PostgreSQL real.
 

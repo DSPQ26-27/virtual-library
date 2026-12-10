@@ -96,7 +96,7 @@ Con Docker activo, para incluir PostgreSQL 17 mediante Testcontainers:
 mvn --batch-mode --no-transfer-progress -pl prestamos-service,gateway -am "-Dtest=*Tests,*Postgres*IT" verify
 ```
 
-- `EstadisticasServiceTests`: lectura sin servicios remotos para el resumen,
+- `EstadisticasServiceUnitTests`: lectura sin servicios remotos para el resumen,
   límite del ranking, lote de títulos fuera de la transacción, contadores grandes,
   lista vacía, títulos ausentes y propagación de fallos de la base de datos.
 - `EstadisticasIntegrationTests`: consultas reales sobre H2, agrupación entre
@@ -104,7 +104,7 @@ mvn --batch-mode --no-transfer-progress -pl prestamos-service,gateway -am "-Dtes
   de vencimiento, Catálogo caído/incompleto, autenticación, permisos y OpenAPI.
 - `PostgresEstadisticasIT`: las mismas agregaciones sobre PostgreSQL real, incluido
   el límite exacto al microsegundo, ceros sin filas y límite con empates.
-- `GatewayRoutingTests`: reenvío de ambas rutas y de la cookie de sesión a Préstamos.
+- `GatewayRoutingIntegrationTests`: reenvío de ambas rutas y de la cookie de sesión a Préstamos.
 
 Las pruebas usan bases aisladas y datos propios; no se conectan a los datos locales.
 

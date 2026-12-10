@@ -9,7 +9,7 @@ Se reutilizan las APIs existentes, ambas restringidas a estudiantes autenticados
 
 Los controladores obtienen el id del estudiante de la sesión. Las consultas
 filtran por ese id. Un parámetro usuarioId enviado por el navegador no permite
-consultar datos de otra persona. ConsultasEstudianteTests comprueba esta propiedad
+consultar datos de otra persona. ConsultasEstudianteIntegrationTests comprueba esta propiedad
 con dos estudiantes que tienen préstamos y reservas diferentes.
 
 Las pruebas existentes ya cubren autenticación, permisos y formato de respuesta.

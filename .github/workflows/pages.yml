@@ -37,7 +37,7 @@ jobs:
 
       - name: Tests y cobertura de todos los módulos (JaCoCo)
         working-directory: backend
-        run: mvn --batch-mode --no-transfer-progress verify
+        run: mvn --batch-mode --no-transfer-progress '-Dtest=*UnitTests,*IntegrationTests' verify
 
       - name: Informe HTML de las pruebas (Surefire)
         working-directory: backend

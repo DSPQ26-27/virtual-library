@@ -2,6 +2,8 @@
 
 Esta guía describe la configuración y los resultados disponibles en el espacio de trabajo el **19 de noviembre de 2026**. Una configuración existente no demuestra por sí sola que una ejecución haya pasado: se distingue lo ejecutado localmente de lo pendiente en GitHub. Los resultados generados en `target`, `dist` o `playwright-report` son temporales y pueden cambiar en una ejecución posterior.
 
+> Organización actualizada: consultar [pruebas por servicio](pruebas-por-servicio.md) para nombres, ejecución y cobertura de la subtarea #115 (principal #114). Las cifras históricas de esta guía no son el inventario actual.
+
 ## Índice
 
 1. [Conceptos y mapa de pruebas](#1-conceptos-y-mapa-de-pruebas)
@@ -72,9 +74,9 @@ void rechazaConCincoPrestamosActivosSinGuardar() {
 4. `verify(... never())` comprueba que no se intenta guardar el préstamo.
 5. `assertEquals` verifica que el ejemplar real sigue disponible.
 
-La clase también prueba el préstamo con cuatro activos, vencidos, ausencia de ejemplares y devoluciones, incluida la asignación a un estudiante elegible. [RenovacionServiceUnitTests](../backend/prestamos-service/src/test/java/com/biblioteca/prestamos/prestamo/RenovacionServiceUnitTests.java) cubre las dos renovaciones, el límite, vencimiento, bloqueo y espera. [SolicitudEsperaServiceUnitTests](../backend/prestamos-service/src/test/java/com/biblioteca/prestamos/espera/SolicitudEsperaServiceUnitTests.java) cubre alta y cancelación, y otras pruebas unitarias e integraciones comprueban la asignación FIFO. [AutenticacionServiceUnitTests](../backend/usuarios-service/src/test/java/com/biblioteca/usuarios/auth/AutenticacionServiceUnitTests.java) (ahora en `usuarios-service`) y [CatalogoServiceUnitTests](../backend/catalogo-service/src/test/java/com/biblioteca/catalogo/CatalogoServiceUnitTests.java) (ahora en `catalogo-service`) cubren autenticación, gestión de libros y ejemplares.
+Las unitarias de `PrestamoService` cubren préstamo y devolución; el grupo `@Nested Renovacion` del mismo fichero cubre renovaciones, límite, vencimiento, bloqueo y espera. `SolicitudEsperaServiceUnitTests` cubre alta y cancelación. En Usuarios, `RegistrationServiceUnitTests` y `LibraryUserDetailsServiceUnitTests` separan registro y carga del usuario. En Catálogo, `LibroGestionServiceUnitTests`, `EjemplarGestionServiceUnitTests`, `LibroServiceUnitTests` y `EjemplarUnitTests` separan las clases que antes se probaban juntas.
 
-La orden habitual `mvn test` también ejecuta integración H2; no es una orden exclusiva de unitarias. Surefire muestra pruebas ejecutadas, fallidas, errores y omitidas. Un caso rojo requiere leer la primera excepción y la aserción afectada.
+La orden habitual `mvn test` ejecuta unitarias e integración H2/HTTP y PostgreSQL (requiere Docker); no es una orden exclusiva de unitarias. Surefire muestra pruebas ejecutadas, fallidas, errores y omitidas. Un caso rojo requiere leer la primera excepción y la aserción afectada.
 
 ## 3. Integración con Spring Boot y H2
 

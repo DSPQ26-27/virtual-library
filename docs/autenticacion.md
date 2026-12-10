@@ -89,7 +89,7 @@ mvn test
 O solo la autenticación y regresión de permisos:
 
 ```powershell
-mvn '-Dtest=AuthIntegrationTests,SecurityConfigTests' test
+mvn '-Dtest=AuthIntegrationTests,SecurityConfigIntegrationTests' test
 ```
 
 `application-test.properties` usa H2 en memoria con compatibilidad PostgreSQL,

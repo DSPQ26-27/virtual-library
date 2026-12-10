@@ -34,7 +34,7 @@ Libro, Ejemplar, EstadoEjemplar, LibroRepository, EjemplarRepository.
 
 ## Pruebas
 
-CatalogoPersistenceTests: datos de muestra cargados, guardado y lectura
+CatalogoPersistenceIntegrationTests: datos de muestra cargados, guardado y lectura
 de libro con ejemplar, ejemplares no prestables, estado no válido
 y código de ejemplar duplicado.
 

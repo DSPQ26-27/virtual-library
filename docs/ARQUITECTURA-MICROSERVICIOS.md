@@ -105,7 +105,7 @@ La propuesta separa los dos significados de «ejemplar»:
 - **Ficha del ejemplar** (código, libro, activo): la gestiona el bibliotecario en **Catálogo**.
 - **Circulación del ejemplar** (prestable, prestado, retirado): la decide **Préstamos**, que guarda una fila por ejemplar en `ejemplares_circulacion`.
 
-Así préstamo, devolución, renovación, alta en espera y asignación FIFO siguen siendo **una sola transacción local en el esquema `prestamos`**, con el mismo bloqueo `coordinacion_prestamos` y el mismo índice V10. Los tests de concurrencia actuales (`AsignacionFifoTests` y similares) se mueven casi sin cambios.
+Así préstamo, devolución, renovación, alta en espera y asignación FIFO siguen siendo **una sola transacción local en el esquema `prestamos`**, con el mismo bloqueo `coordinacion_prestamos` y el mismo índice V10. Los tests de concurrencia actuales (`AsignacionFifoIntegrationTests` y similares) se mueven casi sin cambios.
 
 Las escrituras que cruzan servicios son raras (alta o retirada de un ejemplar o libro, por un bibliotecario) y se hacen con PUT idempotentes.
 
@@ -199,7 +199,7 @@ Consecuencia: la vista DISPONIBLES puede ir hasta unos segundos por detrás. Es 
 |---|---|---|
 | Un ejemplar, como mucho un préstamo activo | Índice V10 en el esquema `prestamos` | Testcontainers, préstamos concurrentes (se reutiliza) |
 | Máx. 5 activos, sin vencidos | Transacción local con bloqueo global | Tests actuales movidos a `prestamos-service` |
-| FIFO por `fecha_solicitud, id` | Transacción local | `AsignacionFifoTests` movido; Usuarios simulado con WireMock |
+| FIFO por `fecha_solicitud, id` | Transacción local | `AsignacionFifoIntegrationTests` movido; Usuarios simulado con WireMock |
 | No se retira un ejemplar prestado | Préstamos responde 409 | Test de contrato Catálogo ↔ Préstamos |
 | Catálogo converge al estado real | Outbox + `version` | Test: cambios desordenados y reintentos |
 | Fallo de Usuarios no deja estados a medias | 503 antes o rollback dentro | Test con WireMock caído / lento |
