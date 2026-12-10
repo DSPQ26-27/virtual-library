@@ -1,4 +1,4 @@
-param([string]$Salida = (Join-Path $PSScriptRoot 'target'), [ValidateRange(500,5000)][int]$CantidadUsuarios=500)
+param([string]$Salida = (Join-Path $PSScriptRoot 'target'), [ValidateRange(500,5000)][int]$CantidadUsuarios=500, [ValidateSet(10000,100000)][int]$LibrosEsperados=100000)
 $ErrorActionPreference = 'Stop'
 $OutputEncoding = [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
 Set-Location $PSScriptRoot
@@ -9,7 +9,7 @@ $project = $env:BIBLIOTECA_PERF_PROJECT
 
 # Preparar los datos en una transaccion sobre nuestra base temporal, antes de Gatling.
 $sql = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'datos-prestamos.sql') -Raw
-$resultado = $sql | & docker exec -i "$project-db-1" psql -X -qAt -U perf_user -d biblioteca_performance -v ON_ERROR_STOP=1 -v "estudiantes=$CantidadUsuarios"
+$resultado = $sql | & docker exec -i "$project-db-1" psql -X -qAt -U perf_user -d biblioteca_performance -v ON_ERROR_STOP=1 -v "estudiantes=$CantidadUsuarios" -v "catalogo=$LibrosEsperados"
 if ($LASTEXITCODE -ne 0) { throw 'Fallo la preparacion SQL de ejemplares y prestamos.' }
 $datos = $resultado | ConvertFrom-Json
 $ejemplaresEsperados=[Math]::Max(1000,$CantidadUsuarios+200)

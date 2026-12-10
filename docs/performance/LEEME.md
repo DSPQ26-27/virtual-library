@@ -1,4 +1,4 @@
-# Evidencias de la tarea #126
+# Evidencias de las tareas #126 y #127
 
 Los HTML completos se guardan por caso: `smoke/`, `carga-10/`, `carga-25/`,
 `carga-50/` y `estres/`. Se actualiza el mismo caso sin borrar los otros.
@@ -142,7 +142,131 @@ analiza en #128. El modelo anterior de estres por visitas/s se ha retirado.
 
 Los tres criterios tecnicos estan cubiertos: carga en varios niveles, estres
 creciente con degradacion observada y HTML completos guardados. La incidencia de
-busqueda esta reproducida, clasificada y corregida en el feeder de futuras ejecuciones. Sigue pendiente confirmar/subir
-los cambios, revisar/integrar la entrega y publicar/enlazar estos informes desde
-GitHub Pages segun la Definition of Done. El workflow manual esta preparado;
-no se ha verificado una publicacion de esta entrega.
+busqueda esta reproducida, clasificada y corregida en el feeder de futuras ejecuciones.
+La entrega esta confirmada en 3caa30a e integrada mediante la PR #182.
+Sigue pendiente publicar/enlazar los informes desde GitHub Pages segun la
+Definition of Done. El workflow manual esta preparado; no se ha verificado
+una publicacion de esta entrega.
+
+
+## Resultados de #127: resistencia, volumen y fallo
+
+Ensayos locales ejecutados el 10 de diciembre de 2026. Los cuatro casos tienen
+HTML completo, resumen, configuracion de la maquina y CSV de recursos. Se usa el
+mismo equipo descrito arriba; `entorno127.json` registra CPU/RAM y Docker por caso.
+Esta vez SI se han recogido CPU, memoria y conexiones durante los ensayos.
+No se representan limites ni capacidad de produccion.
+
+| Caso (HTML) | Usuarios | Segundos medidos configurados | Peticiones | p95 global ms | p99 global ms | RPS global | Errores | Resultado |
+|---|---:|---:|---:|---:|---:|---:|---:|---|
+| [Resistencia](resistencia/index.html) | 50 | 1800 | 43110 | 133 | 196 | 22.93 | 0 % | Criterios cumplidos |
+| [10000 libros](escala-10000/index.html) | 50 | 300 | 8401 | 156 | 458 | 22.11 | 0 % | Criterios cumplidos |
+| [100000 libros](escala-100000/index.html) | 50 | 300 | 8396 | 162 | 630 | 22.15 | 0 % | Prestar: p99 de 1075 ms, objetivo < 1000 ms |
+| [Fallo de Catalogo](fallo-catalogo/index.html) | 10 | 300 | 2702 | 116 | 3976 | 8.92 | 21.0215 % (568 HTTP 503) | Parada y recuperacion verificadas |
+
+Los percentiles globales de Gatling corresponden a Total, incluyendo los KO
+con tiempo registrado; el HTML separa tambien OK y KO. Incluyen calentamiento,
+mantenimiento y finalizacion. Los SLO se comprueban por operacion en Medicion,
+excepto en fallo, donde se comprueban las fases Antes/Durante/Recuperacion.
+El p99 global no sustituye al p99 por operacion. En fallo los globales mezclan
+funcionamiento normal, indisponibilidad y recuperacion: no son capacidad estable.
+
+### Resistencia
+
+50 usuarios simultaneos; 60 segundos de calentamiento y 30 minutos de inicios de
+visitas medidos. Los recorridos incluyen login, busqueda, detalle, prestamo,
+devolucion, renovacion, consulta de prestamos y espera, con pausas y mantenimiento.
+Las 6125 visitas medidas terminaron. No hubo errores ni cuentas agotadas.
+La integridad final fue correcta y se observaron como maximo 41 conexiones a la BD.
+Este resultado no demuestra ausencia de fugas a plazos mas largos; conservar
+las series de memoria para analizar su evolucion en #128.
+
+### Comparacion de volumen
+
+Mismos servicios, 50 usuarios, 60 segundos de calentamiento, 300 segundos de
+inicios de visitas medidos, misma mezcla probabilistica y base nueva por caso.
+500 estudiantes, 400 cuentas elegibles, 1000 copias, 200 prestamos activos,
+100 devueltos y 50 solicitudes de espera en ambos tamanos.
+El catalogo de 10000 conserva los primeros ids del importado de 100000;
+la reduccion y ANALYZE se hacen antes de preparar circulacion y antes de medir.
+Es escalabilidad por volumen de datos, sin cambiar replicas ni recursos.
+
+El throughput global fue parecido (22.11 y 22.15 RPS). El p99 global fue 458 ms
+con 10000 libros y 630 ms con 100000. En el caso de 100000, Prestar tuvo p99 de
+1075 ms sobre 209 solicitudes medidas; con 10000 fue 167 ms sobre 194.
+No hubo errores HTTP ni problemas de integridad en ninguno.
+Son ejecuciones individuales, en momentos distintos y con mezcla aleatoria:
+no se puede atribuir causalidad al tamano del catalogo, confirmar un cuello
+interno ni afirmar una diferencia estadisticamente estable. En #128 se
+analizaran recursos y consultas; repetir el mismo perfil permite contrastar.
+El incumplimiento se conserva como `objetivos-incumplidos`; no se modifica el SLO.
+
+La primera preparacion de 10000 aborto antes de Gatling por una consulta anonima
+(401). Se corrigio el script con login/cookie/CSRF y se repitio ese caso completo.
+La tabla contiene esa repeticion valida. No se elimino un fallo de rendimiento.
+
+### Servicio detenido y recuperacion
+
+Diez clientes autentican cuentas preparadas antes de consultar el catalogo.
+Solo se detiene Catalogo del proyecto temporal de rendimiento. Se registraron
+estos eventos reales, en hora de Espana (UTC+1):
+
+- Contenedor detenido: 13:29:23.686.
+- Contenedor arrancado: 13:30:25.235 (aproximadamente 61.55 s detenido).
+- Gateway informa todos los servicios UP: 13:30:50.118 (unos 24.88 s tras arrancar).
+
+Antes: 1190 consultas, cero fallos. Durante la fase de parada/arranque: 568
+respuestas 503. Despues de recuperar: 844 consultas, cero fallos. Los diez logins
+fueron correctos. Los 568 KO esperados se conservan; el global de errores no
+se compara con el SLO normal inferior al 1 %. La integridad final fue correcta.
+No se prueban escrituras mientras Catalogo esta caido, ni caida de la BD o del
+resto de servicios. El sondeo de salud introduce margen de deteccion; la fase
+no equivale a una medida exacta del instante interno de disponibilidad.
+
+### Recursos registrados
+
+Maximos MUESTREADOS, no medias ni reservas. Cada celda es CPU % / memoria MiB.
+Docker puede mostrar CPU superior al 100 % al utilizar varios nucleos.
+Los maximos de distintas columnas/servicios no tienen por que ser simultaneos.
+
+| Contenedor | Resistencia | 10000 libros | 100000 libros | Fallo |
+|---|---:|---:|---:|---:|
+| gateway | 70.43 / 343.9 | 86.87 / 317.7 | 68.57 / 320.3 | 29.48 / 325.0 |
+| usuarios | 148.84 / 525.9 | 300.19 / 490.9 | 126.54 / 465.9 | 0.99 / 470.2 |
+| catalogo | 65.97 / 545.7 | 86.49 / 517.0 | 26.45 / 549.2 | 451.99 / 585.5 |
+| prestamos | 79.72 / 596.1 | 167.49 / 604.9 | 81.89 / 588.6 | 14.3 / 476.9 |
+| importacion | 27.22 / 1032.19 | 11.79 / 998.1 | 17.57 / 957.9 | 10.7 / 988.2 |
+| PostgreSQL | 45.54 / 281.4 | 26.44 / 285.4 | 41.67 / 291.3 | 29.89 / 269.3 |
+| Conexiones BD (maximo) | 41 | 40 | 40 | 40 |
+
+Las conexiones incluyen las inactivas de los pools y excluyen la consulta del
+monitor. La memoria es la medida de Docker, no exclusivamente heap de Java.
+Los CSV conservan unidades originales y coma decimal de la configuracion local
+para CPU. El intervalo es aproximadamente 5 s mas el coste de los comandos;
+no captura todos los picos ni demuestra saturacion a partir de un maximo aislado.
+El contenedor parado no produce muestras. El monitor comparte recursos con Gatling
+y los servicios en el portatil, sin limites individuales de CPU/RAM.
+
+Evidencias por caso:
+
+- Resistencia: [recursos](resistencia/recursos.csv), [entorno](resistencia/entorno127.json), [resumen](resistencia/resumen.json).
+- 10000: [recursos](escala-10000/recursos.csv), [entorno](escala-10000/entorno127.json), [resumen](escala-10000/resumen.json).
+- 100000: [recursos](escala-100000/recursos.csv), [entorno](escala-100000/entorno127.json), [resumen](escala-100000/resumen.json).
+- Fallo: [recursos](fallo-catalogo/recursos.csv), [entorno](fallo-catalogo/entorno127.json), [resumen](fallo-catalogo/resumen.json), [eventos](fallo-catalogo/eventos.csv).
+
+## Estado de entrega de #127
+
+Los cuatro ensayos estan ejecutados y conservados con sus mediciones y
+comparacion. El SLO incumplido de 100000 forma parte del resultado, no invalida
+el ensayo. Quedan la revision/integracion y la publicacion efectiva en GitHub Pages.
+La preparacion del workflow y los enlaces locales no equivalen a publicar.
+El analisis de cuellos internos y propuestas de mejora corresponde a #128.
+
+
+Comprobacion de publicacion (10 de diciembre de 2026): la API de Pages devuelve
+404 y la cuenta conectada tiene `push`, pero no `admin` ni `maintain`.
+El intento de configurar `build_type=workflow` tambien devolvio 404. La
+publicacion queda pendiente de que una persona administradora configure
+Settings > Pages > Source: GitHub Actions. Despues de integrar esta entrega,
+ejecutar el workflow manual `Informes de rendimiento - Pages` sobre main y
+comprobar la URL de su deployment. No se afirma que exista ya una URL publica.

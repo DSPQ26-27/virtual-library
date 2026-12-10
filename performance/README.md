@@ -139,7 +139,8 @@ Smoke, carga y estrés continuo ya están ejecutados y sus HTML están guardados
 Los resultados y la máquina están documentados en `docs/performance/LEEME.md`,
 incluida una comprobación de búsqueda Unicode reproducida y corregida en el feeder
 de futuras ejecuciones; los informes históricos conservan su resultado original. Para cerrar la entrega
-faltan confirmar/subir, revisar/integrar y publicar/enlazar los informes desde Pages.
+la entrega de #126 ya esta integrada mediante la PR #182; falta publicar/enlazar
+los informes desde Pages.
 Resistencia, tamaños de catálogo y fallo de servicio corresponden a #127;
 el análisis de límites y mejoras, a #128.
 
@@ -151,3 +152,55 @@ Los datos anteriores sin ese campo deben regenerarse con el lanzador.
 La CI ejecuta JUnit y las comprobaciones PowerShell de performance en Windows,
 sin lanzar Gatling ni Docker. `src/test/resources/busqueda-unicode.sql` conserva
 la reproducción mínima PostgreSQL del caso Unicode, sin modificar tablas.
+
+## #127: resistencia, escalabilidad por datos y fallo
+
+Desde `performance`, con Docker Desktop abierto:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\bateria127.ps1 -Prueba Resistencia
+powershell -NoProfile -ExecutionPolicy Bypass -File .\bateria127.ps1 -Prueba Escalabilidad
+powershell -NoProfile -ExecutionPolicy Bypass -File .\bateria127.ps1 -Prueba Fallo
+```
+
+`-Prueba Todo` ejecuta las cuatro ejecuciones en orden. Cada una tiene una base
+nueva. Los cuatro ensayos se ejecutaron el 10 de diciembre de 2026. Resultados y
+comparacion en `docs/performance/LEEME.md`: 100000 libros incumplio el p99 de
+Prestar; los otros casos cumplieron sus criterios. Quedan revision e integracion
+y publicacion efectiva en Pages para completar la entrega.
+
+- Resistencia: 50 usuarios simultaneos con los recorridos de #126, 60 s de
+  calentamiento y 1800 s medidos. Cada visita hace login/logout; se deja terminar
+  hasta 120 s. Se mantienen los mismos SLO e integridad final que en carga.
+- Escalabilidad por volumen: dos ejecuciones identicas de 50 usuarios y 300 s
+  medidos, con 10000 y 100000 libros. La importacion se realiza antes de medir.
+  Para 10000 se seleccionan los primeros ids, se retiran relaciones y fichas sobrantes
+  en la base temporal aun sin circulacion y se ejecuta ANALYZE. No se cambian
+  replicas ni recursos: esta comparacion mide volumen de datos, no escalado horizontal.
+- Fallo: 10 clientes consultan el catalogo durante 5 minutos. A los 120 s el monitor
+  para solo Catalogo de ese proyecto; 60 s despues lo arranca. Marca recuperacion
+  cuando el gateway vuelve a informar UP. Las fases se basan en esas marcas reales.
+  Se requieren consultas sin errores antes, errores observados durante la parada
+  y al menos 100 consultas tras recuperar, con menos del 1 % de errores.
+  Los errores de la parada se conservan como KO; no se exige un global inferior al
+  1 % porque la caida es intencional. No se prueban escrituras durante esa caida.
+
+El monitor, sincronizado con el inicio de Gatling, registra aproximadamente cada
+5 s CPU porcentual y memoria por contenedor, y conexiones de PostgreSQL (incluye
+las inactivas de los pools, excluye la propia consulta). Usa `docker stats` y
+`pg_stat_activity`; su coste comparte recursos con el ensayo. La memoria se guarda
+con sus unidades tal como la entrega Docker. Un contenedor parado deja de producir
+muestras; los eventos indican el intervalo de parada. Se guardan configuracion
+Docker y modelo/CPU/RAM del equipo antes de cada prueba.
+
+Los HTML completos y los CSV estan en `docs/performance/resistencia/`,
+`escala-10000/`, `escala-100000/` y `fallo-catalogo/`. Dentro de cada caso:
+`recursos.csv`, `entorno127.json`, `resumen.json` y, en fallo, `eventos.csv`.
+La misma carpeta se actualiza al repetir; no se crean carpetas por fecha.
+El lanzador comprueba el entorno aislado antes de toda preparacion. El monitor
+comprueba las etiquetas del contenedor antes de pararlo y lo arranca al terminar
+si la prueba se interrumpe. Finalmente se eliminan solo los recursos temporales.
+
+Comparar las tablas y graficas de cada HTML junto con sus CSV para estudiar la
+latencia y los recursos con el tiempo. Los resultados son locales y no equivalen
+a capacidad de produccion. Las causas y mejoras se documentaran en #128.

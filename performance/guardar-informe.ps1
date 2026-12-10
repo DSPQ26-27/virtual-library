@@ -1,6 +1,6 @@
 param(
-    [Parameter(Mandatory=$true)][ValidatePattern('^(smoke|carga-[0-9]+|estres)$')][string]$Caso,
-    [Parameter(Mandatory=$true)][ValidateSet('Smoke','Carga','Estres')][string]$Modo,
+    [Parameter(Mandatory=$true)][ValidatePattern('^(smoke|carga-[0-9]+|estres|resistencia|escala-10000|escala-100000|fallo-catalogo)$')][string]$Caso,
+    [Parameter(Mandatory=$true)][ValidateSet('Smoke','Carga','Estres','Resistencia','Escalabilidad','Fallo')][string]$Modo,
     [int]$CodigoMaven, [int]$Usuarios, [int]$Duracion
 )
 $ErrorActionPreference='Stop'
@@ -57,14 +57,14 @@ Get-ChildItem -LiteralPath $informe.DirectoryName -Force | Where-Object Name -ne
 $commit = & git -C .. rev-parse HEAD
 @{
     caso=$Caso; modo=$Modo; fecha=(Get-Date -Format o); estado=$resultado; codigoMaven=$CodigoMaven
-    usuariosSimultaneos=$(if ($Modo -eq 'Carga') {$Usuarios} elseif ($Modo -eq 'Smoke') {1} else {$null})
+    usuariosSimultaneos=$(if ($Modo -in @('Carga','Resistencia','Escalabilidad','Fallo')) {$Usuarios} elseif ($Modo -eq 'Smoke') {1} else {$null})
     estres=$estres
     segundosMedidosConfigurados=$(if ($Modo -eq 'Smoke') {0} elseif ($Modo -eq 'Estres') {$Duracion-60} else {$Duracion})
-    calentamientoSegundos=$(if ($Modo -eq 'Smoke') {0} else {60})
+    calentamientoSegundos=$(if ($Modo -in @('Smoke','Fallo')) {0} else {60})
     peticiones=$total; errores=$fallidas; erroresPorcentaje=[math]::Round(100*$fallidas/$total,4)
     p95GlobalMs=$p95; p99GlobalMs=$p99; peticionesPorSegundoGlobal=$rps
     ejecucion=$estado; integridad=$integridad; commit=$commit; cambiosPendientes=@(& git -c core.fsmonitor=false -C .. status --short)
-    condiciones=$(if ($Modo -eq 'Estres') {'Local, 100000 libros, 2100 estudiantes, 2000 cuentas elegibles y un bibliotecario; sin limites individuales de CPU/RAM. No es capacidad de produccion.'} else {'Local, 100000 libros, 500 estudiantes y un bibliotecario; sin limites individuales de CPU/RAM. No es capacidad de produccion.'})
+    condiciones=$(if ($Modo -in @('Resistencia','Escalabilidad','Fallo')) {'Entorno #127: consultar entorno127.json y recursos.csv. Resultados locales, no capacidad de produccion.'} elseif ($Modo -eq 'Estres') {'Local, 100000 libros, 2100 estudiantes, 2000 cuentas elegibles y un bibliotecario; sin limites individuales de CPU/RAM. No es capacidad de produccion.'} else {'Local, 100000 libros, 500 estudiantes y un bibliotecario; sin limites individuales de CPU/RAM. No es capacidad de produccion.'})
     metricas=$(if ($Modo -eq 'Estres') {'Globales incluyen calentamiento y finalizacion. Consultar etapas.html: muestra los intervalos y las operaciones del estres continuo.'} else {'Globales: incluyen calentamiento y mantenimiento. Los SLO se comprueban por operacion en Medicion; consultar el HTML.'})
 } | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath (Join-Path $destino 'resumen.json') -Encoding UTF8
 if ($Modo -eq 'Estres') {
@@ -94,12 +94,12 @@ if ($Modo -eq 'Estres') {
 <p>Los intervalos de 120 segundos solo agrupan metricas: la entrada de usuarios sigue creciendo cada segundo. Los tiempos se agrupan por inicio de peticion; calentamiento y finalizacion quedan fuera de estas tablas. Con pocas muestras, los percentiles se muestran pero no confirman por si solos un limite. La operacion que incumple primero no identifica por si sola la causa interna.</p></html>
 "@ | Set-Content -LiteralPath (Join-Path $destino 'etapas.html') -Encoding UTF8
 }
-$enlaces = @(Get-ChildItem -LiteralPath $raiz -Directory | Where-Object { $_.Name -match '^(smoke|carga-[0-9]+|estres)$' -and (Test-Path -LiteralPath (Join-Path $_.FullName 'index.html')) } |
-    Sort-Object Name | ForEach-Object { $extra=if ($_.Name -eq 'estres') { " - <a href='estres/etapas.html'>evolucion y primera degradacion</a>" } else { '' }
+$enlaces = @(Get-ChildItem -LiteralPath $raiz -Directory | Where-Object { $_.Name -match '^(smoke|carga-[0-9]+|estres|resistencia|escala-10000|escala-100000|fallo-catalogo)$' -and (Test-Path -LiteralPath (Join-Path $_.FullName 'index.html')) } |
+    Sort-Object Name | ForEach-Object { $extra=if ($_.Name -eq 'estres') { " - <a href='estres/etapas.html'>evolucion y primera degradacion</a>" } elseif ($_.Name -match '^(resistencia|escala-|fallo-)') { " - <a href='$($_.Name)/recursos.csv'>CPU, memoria y conexiones</a> - <a href='$($_.Name)/entorno127.json'>entorno</a>" } else { '' }
     "<li><a href='$($_.Name)/index.html'>$($_.Name)</a> - <a href='$($_.Name)/resumen.json'>resumen</a>$extra</li>" })
 @"
-<!doctype html><html lang="es"><meta charset="utf-8"><title>Rendimiento #126</title>
-<h1>Informes Gatling - #126</h1><p>Ultima ejecucion de cada caso. Resultados locales; no representan capacidad de produccion.</p>
+<!doctype html><html lang="es"><meta charset="utf-8"><title>Rendimiento #126 y #127</title>
+<h1>Informes Gatling - #126 y #127</h1><p>Ultima ejecucion de cada caso. Resultados locales; no representan capacidad de produccion.</p>
 <p>Consulta <a href="LEEME.md">las condiciones y la maquina</a>. Cada informe incluye errores, percentiles y peticiones por segundo.</p>
 <ul>$($enlaces -join "`n")</ul></html>
 "@ | Set-Content -LiteralPath (Join-Path $raiz 'index.html') -Encoding UTF8

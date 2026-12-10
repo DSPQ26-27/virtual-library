@@ -1,10 +1,15 @@
+\if :{?catalogo}
+\else
+\set catalogo 100000
+\endif
 BEGIN;
+SET LOCAL biblioteca_perf.catalogo = :'catalogo';
 -- Valor numerico validado por preparar-prestamos.ps1 antes de ejecutar psql.
 SET LOCAL biblioteca_perf.estudiantes = :'estudiantes';
 
 -- Solo continuar sobre el catalogo y los estudiantes preparados en los pasos anteriores.
 DO $$ BEGIN
-  IF (SELECT count(*) FROM catalogo.libros) <> 100000
+  IF (SELECT count(*) FROM catalogo.libros) <> current_setting('biblioteca_perf.catalogo')::integer
      OR (SELECT count(*) FROM usuarios.usuarios) <> current_setting('biblioteca_perf.estudiantes')::integer+1
      OR (SELECT count(*) FROM usuarios.usuarios WHERE rol='ESTUDIANTE' AND activo
          AND email ~ '^estudiante[0-9]{4}@performance[.]test$') <> current_setting('biblioteca_perf.estudiantes')::integer
