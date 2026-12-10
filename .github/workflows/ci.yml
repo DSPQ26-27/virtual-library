@@ -217,3 +217,27 @@ jobs:
       - name: Parar y borrar el entorno
         if: always()
         run: docker compose -f compose.microservicios.yml down -v
+
+  performance:
+    name: Performance - JUnit y scripts sin carga
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+          cache-dependency-path: performance/pom.xml
+      - name: Comprobar datos, perfil de usuarios y deteccion de degradacion
+        run: mvn --batch-mode --no-transfer-progress -f performance/pom.xml test
+      - name: Comprobar los scripts sin Docker ni trafico de carga
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File performance/src/test/powershell/Verificaciones.Tests.ps1
+      - name: Conservar resultados JUnit
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: performance-junit
+          path: performance/target/surefire-reports/
+          if-no-files-found: warn

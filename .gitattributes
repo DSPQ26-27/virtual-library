@@ -1,3 +1,7 @@
 # Scripts que se ejecutan dentro de contenedores Linux: siempre con fin de línea LF.
 *.sh text eol=lf
 backend/mvnw text eol=lf
+
+# Informes Gatling: conservar los archivos generados y no revisar su formato como codigo fuente.
+docs/performance/** -text -whitespace linguist-generated=true
+docs/performance/LEEME.md text whitespace linguist-generated=false

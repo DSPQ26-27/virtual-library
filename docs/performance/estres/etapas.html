@@ -1,0 +1,175 @@
+﻿<!doctype html><html lang="es"><meta charset="utf-8"><title>Estres continuo</title>
+<style>body{font-family:system-ui;margin:2rem}table{border-collapse:collapse}td,th{border:1px solid #ccc;padding:.4rem}pre{white-space:pre-wrap}</style>
+<h1>Estres continuo</h1><p>Una sola base; entra un usuario nuevo cada segundo, sin mesetas, y los anteriores siguen activos. Resultados locales, no capacidad de produccion.</p>
+<p><a href="index.html">Informe Gatling completo</a> | <a href="resumen.json">Datos y primer incumplimiento</a></p>
+<h2>Resultado</h2><pre>{
+    &quot;etapa&quot;:  &quot;Intervalo-010&quot;,
+    &quot;usuariosObjetivo&quot;:  1201,
+    &quot;usuariosTrabajando&quot;:  1200,
+    &quot;segundosDesdeInicio&quot;:  1200,
+    &quot;operacion&quot;:  &quot;Renovar&quot;,
+    &quot;metrica&quot;:  &quot;p99Ms&quot;,
+    &quot;valor&quot;:  1501.0,
+    &quot;limite&quot;:  1000.0,
+    &quot;muestras&quot;:  457
+}</pre>
+<h2>Primer incumplimiento con muestras suficientes</h2><pre>{
+    &quot;etapa&quot;:  &quot;Intervalo-002&quot;,
+    &quot;usuariosObjetivo&quot;:  241,
+    &quot;usuariosTrabajando&quot;:  241,
+    &quot;segundosDesdeInicio&quot;:  240,
+    &quot;operacion&quot;:  &quot;Prestar&quot;,
+    &quot;metrica&quot;:  &quot;p99Ms&quot;,
+    &quot;valor&quot;:  1068.0,
+    &quot;limite&quot;:  1000.0,
+    &quot;muestras&quot;:  165
+}</pre>
+<h2>Primera respuesta fallida</h2><pre>{
+    &quot;ms&quot;:  8,
+    &quot;segundosDesdeInicio&quot;:  731,
+    &quot;operacion&quot;:  &quot;Buscar&quot;,
+    &quot;codigoHttp&quot;:  200
+}</pre>
+<p>Se requieren dos revisiones con muestras nuevas, separadas por al menos 30 s, de la misma operacion y metrica. Minimos: 50 muestras para p95, 100 para p99 y errores. Los percentiles de esta tabla usan rango mas cercano; pueden diferir ligeramente del redondeo de Gatling.</p>
+<table><tr><th>Intervalo</th><th>Usuarios previstos al cierre</th><th>Maximo real</th><th>Peticiones</th><th>p95 ms</th><th>p99 ms</th><th>RPS</th><th>Errores %</th></tr><tr><td>Intervalo-001</td><td>181</td><td>180</td><td>3117</td><td>33</td><td>67</td><td>25.975</td><td>0.0</td></tr>
+<tr><td>Intervalo-002</td><td>301</td><td>300</td><td>5787</td><td>21</td><td>65</td><td>48.225</td><td>0.0</td></tr>
+<tr><td>Intervalo-003</td><td>421</td><td>420</td><td>8640</td><td>18</td><td>63</td><td>72.0</td><td>0.0</td></tr>
+<tr><td>Intervalo-004</td><td>541</td><td>540</td><td>11430</td><td>17</td><td>63</td><td>95.25</td><td>0.0</td></tr>
+<tr><td>Intervalo-005</td><td>661</td><td>660</td><td>14085</td><td>17</td><td>63</td><td>117.375</td><td>0.0</td></tr>
+<tr><td>Intervalo-006</td><td>781</td><td>779</td><td>16909</td><td>31</td><td>105</td><td>140.90833333333333</td><td>0.005914010290377906</td></tr>
+<tr><td>Intervalo-007</td><td>901</td><td>899</td><td>19607</td><td>131</td><td>475</td><td>163.39166666666668</td><td>0.0</td></tr>
+<tr><td>Intervalo-008</td><td>1021</td><td>1020</td><td>22297</td><td>163</td><td>639</td><td>185.80833333333334</td><td>0.0</td></tr>
+<tr><td>Intervalo-009</td><td>1141</td><td>1139</td><td>25139</td><td>196</td><td>305</td><td>209.49166666666667</td><td>0.0</td></tr>
+<tr><td>Intervalo-010</td><td>1201</td><td>1200</td><td>13280</td><td>1044</td><td>1444</td><td>221.33333333333334</td><td>0.0</td></tr></table>
+<h2>Por operacion</h2><table><tr><th>Intervalo</th><th>Operacion</th><th>Muestras</th><th>p95 ms</th><th>p99 ms</th><th>RPS</th><th>Errores %</th><th>Tipos de error</th></tr><tr><td>Intervalo-001</td><td>CSRF inicial</td><td>120</td><td>9</td><td>10</td><td>1</td><td>0.0</td><td>{}</td></tr>
+<tr><td>Intervalo-001</td><td>Login</td><td>120</td><td>70</td><td>74</td><td>1</td><td>0.0</td><td>{}</td></tr>
+<tr><td>Intervalo-001</td><td>CSRF autenticado</td><td>120</td><td>6</td><td>6</td><td>1</td><td>0.0</td><td>{}</td></tr>
+<tr><td>Intervalo-001</td><td>Detalle</td><td>776</td><td>9</td><td>11</td><td>6.46666666666667</td><td>0.0</td><td>{}</td></tr>
+<tr><td>Intervalo-001</td><td>Espera</td><td>104</td><td>31</td><td>38</td><td>0.866666666666667</td><td>0.0</td><td>{}</td></tr>
+<tr><td>Intervalo-001</td><td>Buscar</td><td>817</td><td>14</td><td>19</td><td>6.80833333333333</td><td>0.0</td><td>{}</td></tr>
+<tr><td>Intervalo-001</td><td>Preparar devolucion</td><td>94</td><td>33</td><td>44</td><td>0.783333333333333</td><td>0.0</td><td>{}</td></tr>
+<tr><td>Intervalo-001</td><td>Mis prestamos</td><td>287</td><td>17</td><td>21</td><td>2.39166666666667</td><td>0.0</td><td>{}</td></tr>
+<tr><td>Intervalo-001</td><td>Renovar</td><td>90</td><td>23</td><td>29</td><td>0.75</td><td>0.0</td><td>{}</td></tr>
+<tr><td>Intervalo-001</td><td>Prestar</td><td>201</td><td>43</td><td>58</td><td>1.675</td><td>0.0</td><td>{}</td></tr>
+<tr><td>Intervalo-001</td><td>Devolver</td><td>92</td><td>24</td><td>40</td><td>0.766666666666667</td><td>0.0</td><td>{}</td></tr>
+<tr><td>Intervalo-001</td><td>Limpieza espera</td><td>99</td><td>24</td><td>1294</td><td>0.825</td><td>0.0</td><td>{}</td></tr>
+<tr><td>Intervalo-001</td><td>Limpieza devolucion</td><td>197</td><td>22</td><td>31</td><td>1.64166666666667</td><td>0.0</td><td>{}</td></tr>
+<tr><td>Intervalo-002</td><td>Detalle</td><td>1600</td><td>8</td><td>9</td><td>13.3333333333333</td><td>0.0</td><td>{}</td></tr>
+<tr><td>Intervalo-002</td><td>Prestar</td><td>381</td><td>27</td><td>41</td><td>3.175</td><td>0.0</td><td>{}</td></tr>
+<tr><td>Intervalo-002</td><td>Mis prestamos</td><td>542</td><td>12</td><td>18</td><td>4.51666666666667</td><td>0.0</td><td>{}</td></tr>
+<tr><td>Intervalo-002</td><td>Renovar</td><td>170</td><td>18</td><td>24</td><td>1.41666666666667</td><td>0.0</td><td>{}</td></tr>
+<tr><td>Intervalo-002</td><td>CSRF inicial</td><td>120</td><td>8</td><td>9</td><td>1</td><td>0.0</td><td>{}</td></tr>
+<tr><td>Intervalo-002</td><td>Espera</td><td>198</td><td>24</td><td>785</td><td>1.65</td><td>0.0</td><td>{}</td></tr>
+<tr><td>Intervalo-002</td><td>Buscar</td><td>1631</td><td>11</td><td>12</td><td>13.5916666666667</td><td>0.0</td><td>{}</td></tr>
+<tr><td>Intervalo-002</td><td>Login</td><td>120</td><td>68</td><td>86</td><td>1</td><td>0.0</td><td>{}</td></tr>
+<tr><td>Intervalo-002</td><td>CSRF autenticado</td><td>120</td><td>4</td><td>5</td><td>1</td><td>0.0</td><td>{}</td></tr>
+<tr><td>Intervalo-002</td><td>Devolver</td><td>166</td><td>16</td><td>224</td><td>1.38333333333333</td><td>0.0</td><td>{}</td></tr>
+<tr><td>Intervalo-002</td><td>Preparar devolucion</td><td>172</td><td>26</td><td>1106</td><td>1.43333333333333</td><td>0.0</td><td>{}</td></tr>
+<tr><td>Intervalo-002</td><td>Limpieza espera</td><td>195</td><td>17</td><td>745</td><td>1.625</td><td>0.0</td><td>{}</td></tr>
+<tr><td>Intervalo-002</td><td>Limpieza devolucion</td><td>372</td><td>18</td><td>111</td><td>3.1</td><td>0.0</td><td>{}</td></tr>
+<tr><td>Intervalo-003</td><td>Detalle</td><td>2367</td><td>7</td><td>8</td><td>19.725</td><td>0.0</td><td>{}</td></tr>
+<tr><td>Intervalo-003</td><td>Buscar</td><td>2401</td><td>10</td><td>11</td><td>20.0083333333333</td><td>0.0</td><td>{}</td></tr>
+<tr><td>Intervalo-003</td><td>Prestar</td><td>582</td><td>22</td><td>32</td><td>4.85</td><td>0.0</td><td>{}</td></tr>
+<tr><td>Intervalo-003</td><td>CSRF inicial</td><td>120</td><td>7</td><td>9</td><td>1</td><td>0.0</td><td>{}</td></tr>
+<tr><td>Intervalo-003</td><td>Preparar devolucion</td><td>292</td><td>23</td><td>47</td><td>2.43333333333333</td><td>0.0</td><td>{}</td></tr>
+<tr><td>Intervalo-003</td><td>Login</td><td>120</td><td>71</td><td>72</td><td>1</td><td>0.0</td><td>{}</td></tr>
+<tr><td>Intervalo-003</td><td>CSRF autenticado</td><td>120</td><td>4</td><td>4</td><td>1</td><td>0.0</td><td>{}</td></tr>
+<tr><td>Intervalo-003</td><td>Espera</td><td>313</td><td>19</td><td>38</td><td>2.60833333333333</td><td>0.0</td><td>{}</td></tr>
+<tr><td>Intervalo-003</td><td>Limpieza espera</td><td>310</td><td>14</td><td>19</td><td>2.58333333333333</td><td>0.0</td><td>{}</td></tr>
+<tr><td>Intervalo-003</td><td>Mis prestamos</td><td>863</td><td>10</td><td>14</td><td>7.19166666666667</td><td>0.0</td><td>{}</td></tr>
+<tr><td>Intervalo-003</td><td>Limpieza devolucion</td><td>570</td><td>15</td><td>59</td><td>4.75</td><td>0.0</td><td>{}</td></tr>
+<tr><td>Intervalo-003</td><td>Renovar</td><td>293</td><td>16</td><td>23</td><td>2.44166666666667</td><td>0.0</td><td>{}</td></tr>
+<tr><td>Intervalo-003</td><td>Devolver</td><td>289</td><td>15</td><td>725</td><td>2.40833333333333</td><td>0.0</td><td>{}</td></tr>
+<tr><td>Intervalo-004</td><td>Detalle</td><td>3147</td><td>6</td><td>8</td><td>26.225</td><td>0.0</td><td>{}</td></tr>
+<tr><td>Intervalo-004</td><td>Limpieza espera</td><td>384</td><td>14</td><td>19</td><td>3.2</td><td>0.0</td><td>{}</td></tr>
+<tr><td>Intervalo-004</td><td>Preparar devolucion</td><td>392</td><td>21</td><td>29</td><td>3.26666666666667</td><td>0.0</td><td>{}</td></tr>
+<tr><td>Intervalo-004</td><td>Mis prestamos</td><td>1189</td><td>10</td><td>21</td><td>9.90833333333333</td><td>0.0</td><td>{}</td></tr>
+<tr><td>Intervalo-004</td><td>Prestar</td><td>823</td><td>23</td><td>156</td><td>6.85833333333333</td><td>0.0</td><td>{}</td></tr>
+<tr><td>Intervalo-004</td><td>Limpieza devolucion</td><td>813</td><td>17</td><td>143</td><td>6.775</td><td>0.0</td><td>{}</td></tr>
+<tr><td>Intervalo-004</td><td>Buscar</td><td>3186</td><td>9</td><td>11</td><td>26.55</td><td>0.0</td><td>{}</td></tr>
+<tr><td>Intervalo-004</td><td>CSRF inicial</td><td>120</td><td>7</td><td>12</td><td>1</td><td>0.0</td><td>{}</td></tr>
+<tr><td>Intervalo-004</td><td>Devolver</td><td>368</td><td>15</td><td>146</td><td>3.06666666666667</td><td>0.0</td><td>{}</td></tr>
+<tr><td>Intervalo-004</td><td>Login</td><td>120</td><td>71</td><td>93</td><td>1</td><td>0.0</td><td>{}</td></tr>
+<tr><td>Intervalo-004</td><td>CSRF autenticado</td><td>120</td><td>4</td><td>6</td><td>1</td><td>0.0</td><td>{}</td></tr>
+<tr><td>Intervalo-004</td><td>Renovar</td><td>376</td><td>17</td><td>108</td><td>3.13333333333333</td><td>0.0</td><td>{}</td></tr>
+<tr><td>Intervalo-004</td><td>Espera</td><td>392</td><td>19</td><td>32</td><td>3.26666666666667</td><td>0.0</td><td>{}</td></tr>
+<tr><td>Intervalo-005</td><td>Detalle</td><td>3961</td><td>6</td><td>10</td><td>33.0083333333333</td><td>0.0</td><td>{}</td></tr>
+<tr><td>Intervalo-005</td><td>Buscar</td><td>3982</td><td>9</td><td>19</td><td>33.1833333333333</td><td>0.0</td><td>{}</td></tr>
+<tr><td>Intervalo-005</td><td>Prestar</td><td>964</td><td>23</td><td>64</td><td>8.03333333333333</td><td>0.0</td><td>{}</td></tr>
+<tr><td>Intervalo-005</td><td>Mis prestamos</td><td>1454</td><td>10</td><td>28</td><td>12.1166666666667</td><td>0.0</td><td>{}</td></tr>
+<tr><td>Intervalo-005</td><td>Preparar devolucion</td><td>480</td><td>23</td><td>74</td><td>4</td><td>0.0</td><td>{}</td></tr>
+<tr><td>Intervalo-005</td><td>Renovar</td><td>490</td><td>17</td><td>40</td><td>4.08333333333333</td><td>0.0</td><td>{}</td></tr>
+<tr><td>Intervalo-005</td><td>Limpieza espera</td><td>474</td><td>15</td><td>389</td><td>3.95</td><td>0.0</td><td>{}</td></tr>
+<tr><td>Intervalo-005</td><td>Espera</td><td>471</td><td>18</td><td>35</td><td>3.925</td><td>0.0</td><td>{}</td></tr>
+<tr><td>Intervalo-005</td><td>CSRF inicial</td><td>120</td><td>7</td><td>21</td><td>1</td><td>0.0</td><td>{}</td></tr>
+<tr><td>Intervalo-005</td><td>Devolver</td><td>485</td><td>15</td><td>291</td><td>4.04166666666667</td><td>0.0</td><td>{}</td></tr>
+<tr><td>Intervalo-005</td><td>Login</td><td>120</td><td>75</td><td>96</td><td>1</td><td>0.0</td><td>{}</td></tr>
+<tr><td>Intervalo-005</td><td>CSRF autenticado</td><td>120</td><td>4</td><td>11</td><td>1</td><td>0.0</td><td>{}</td></tr>
+<tr><td>Intervalo-005</td><td>Limpieza devolucion</td><td>964</td><td>18</td><td>148</td><td>8.03333333333333</td><td>0.0</td><td>{}</td></tr>
+<tr><td>Intervalo-006</td><td>Buscar</td><td>4820</td><td>21</td><td>36</td><td>40.1666666666667</td><td>0.02074688796680498</td><td>{&quot;Comprobacion de respuesta&quot;:1}</td></tr>
+<tr><td>Intervalo-006</td><td>Mis prestamos</td><td>1748</td><td>26</td><td>247</td><td>14.5666666666667</td><td>0.0</td><td>{}</td></tr>
+<tr><td>Intervalo-006</td><td>Renovar</td><td>551</td><td>66</td><td>172</td><td>4.59166666666667</td><td>0.0</td><td>{}</td></tr>
+<tr><td>Intervalo-006</td><td>Detalle</td><td>4778</td><td>12</td><td>22</td><td>39.8166666666667</td><td>0.0</td><td>{}</td></tr>
+<tr><td>Intervalo-006</td><td>Preparar devolucion</td><td>564</td><td>81</td><td>320</td><td>4.7</td><td>0.0</td><td>{}</td></tr>
+<tr><td>Intervalo-006</td><td>Espera</td><td>566</td><td>57</td><td>476</td><td>4.71666666666667</td><td>0.0</td><td>{}</td></tr>
+<tr><td>Intervalo-006</td><td>Devolver</td><td>551</td><td>63</td><td>627</td><td>4.59166666666667</td><td>0.0</td><td>{}</td></tr>
+<tr><td>Intervalo-006</td><td>CSRF inicial</td><td>120</td><td>16</td><td>34</td><td>1</td><td>0.0</td><td>{}</td></tr>
+<tr><td>Intervalo-006</td><td>Prestar</td><td>1210</td><td>87</td><td>608</td><td>10.0833333333333</td><td>0.0</td><td>{}</td></tr>
+<tr><td>Intervalo-006</td><td>Login</td><td>120</td><td>177</td><td>209</td><td>1</td><td>0.0</td><td>{}</td></tr>
+<tr><td>Intervalo-006</td><td>CSRF autenticado</td><td>120</td><td>6</td><td>9</td><td>1</td><td>0.0</td><td>{}</td></tr>
+<tr><td>Intervalo-006</td><td>Limpieza devolucion</td><td>1196</td><td>60</td><td>170</td><td>9.96666666666667</td><td>0.0</td><td>{}</td></tr>
+<tr><td>Intervalo-006</td><td>Limpieza espera</td><td>564</td><td>63</td><td>570</td><td>4.7</td><td>0.0</td><td>{}</td></tr>
+<tr><td>Intervalo-006</td><td>Logout</td><td>1</td><td>8</td><td>8</td><td>0.00833333333333333</td><td>0.0</td><td>{}</td></tr>
+<tr><td>Intervalo-007</td><td>Detalle</td><td>5522</td><td>34</td><td>79</td><td>46.0166666666667</td><td>0.0</td><td>{}</td></tr>
+<tr><td>Intervalo-007</td><td>Mis prestamos</td><td>2040</td><td>98</td><td>787</td><td>17</td><td>0.0</td><td>{}</td></tr>
+<tr><td>Intervalo-007</td><td>Limpieza devolucion</td><td>1403</td><td>204</td><td>603</td><td>11.6916666666667</td><td>0.0</td><td>{}</td></tr>
+<tr><td>Intervalo-007</td><td>Buscar</td><td>5553</td><td>52</td><td>110</td><td>46.275</td><td>0.0</td><td>{}</td></tr>
+<tr><td>Intervalo-007</td><td>Devolver</td><td>625</td><td>218</td><td>1042</td><td>5.20833333333333</td><td>0.0</td><td>{}</td></tr>
+<tr><td>Intervalo-007</td><td>Espera</td><td>712</td><td>238</td><td>1052</td><td>5.93333333333333</td><td>0.0</td><td>{}</td></tr>
+<tr><td>Intervalo-007</td><td>Prestar</td><td>1410</td><td>209</td><td>1064</td><td>11.75</td><td>0.0</td><td>{}</td></tr>
+<tr><td>Intervalo-007</td><td>CSRF inicial</td><td>120</td><td>41</td><td>131</td><td>1</td><td>0.0</td><td>{}</td></tr>
+<tr><td>Intervalo-007</td><td>Limpieza espera</td><td>697</td><td>199</td><td>1147</td><td>5.80833333333333</td><td>0.0</td><td>{}</td></tr>
+<tr><td>Intervalo-007</td><td>Login</td><td>120</td><td>277</td><td>343</td><td>1</td><td>0.0</td><td>{}</td></tr>
+<tr><td>Intervalo-007</td><td>CSRF autenticado</td><td>120</td><td>12</td><td>17</td><td>1</td><td>0.0</td><td>{}</td></tr>
+<tr><td>Intervalo-007</td><td>Preparar devolucion</td><td>647</td><td>233</td><td>896</td><td>5.39166666666667</td><td>0.0</td><td>{}</td></tr>
+<tr><td>Intervalo-007</td><td>Renovar</td><td>638</td><td>191</td><td>552</td><td>5.31666666666667</td><td>0.0</td><td>{}</td></tr>
+<tr><td>Intervalo-008</td><td>Buscar</td><td>6283</td><td>49</td><td>93</td><td>52.3583333333333</td><td>0.0</td><td>{}</td></tr>
+<tr><td>Intervalo-008</td><td>Mis prestamos</td><td>2381</td><td>116</td><td>967</td><td>19.8416666666667</td><td>0.0</td><td>{}</td></tr>
+<tr><td>Intervalo-008</td><td>Detalle</td><td>6243</td><td>32</td><td>64</td><td>52.025</td><td>0.0</td><td>{}</td></tr>
+<tr><td>Intervalo-008</td><td>Renovar</td><td>792</td><td>231</td><td>722</td><td>6.6</td><td>0.0</td><td>{}</td></tr>
+<tr><td>Intervalo-008</td><td>Prestar</td><td>1587</td><td>449</td><td>1411</td><td>13.225</td><td>0.0</td><td>{}</td></tr>
+<tr><td>Intervalo-008</td><td>Limpieza espera</td><td>727</td><td>267</td><td>1213</td><td>6.05833333333333</td><td>0.0</td><td>{}</td></tr>
+<tr><td>Intervalo-008</td><td>Limpieza devolucion</td><td>1586</td><td>225</td><td>751</td><td>13.2166666666667</td><td>0.0</td><td>{}</td></tr>
+<tr><td>Intervalo-008</td><td>CSRF inicial</td><td>120</td><td>70</td><td>83</td><td>1</td><td>0.0</td><td>{}</td></tr>
+<tr><td>Intervalo-008</td><td>Espera</td><td>733</td><td>360</td><td>1369</td><td>6.10833333333333</td><td>0.0</td><td>{}</td></tr>
+<tr><td>Intervalo-008</td><td>Preparar devolucion</td><td>809</td><td>243</td><td>1060</td><td>6.74166666666667</td><td>0.0</td><td>{}</td></tr>
+<tr><td>Intervalo-008</td><td>Devolver</td><td>796</td><td>477</td><td>1136</td><td>6.63333333333333</td><td>0.0</td><td>{}</td></tr>
+<tr><td>Intervalo-008</td><td>Login</td><td>120</td><td>277</td><td>348</td><td>1</td><td>0.0</td><td>{}</td></tr>
+<tr><td>Intervalo-008</td><td>CSRF autenticado</td><td>120</td><td>12</td><td>16</td><td>1</td><td>0.0</td><td>{}</td></tr>
+<tr><td>Intervalo-009</td><td>Buscar</td><td>7058</td><td>51</td><td>104</td><td>58.8166666666667</td><td>0.0</td><td>{}</td></tr>
+<tr><td>Intervalo-009</td><td>Detalle</td><td>7036</td><td>34</td><td>76</td><td>58.6333333333333</td><td>0.0</td><td>{}</td></tr>
+<tr><td>Intervalo-009</td><td>Mis prestamos</td><td>2649</td><td>147</td><td>211</td><td>22.075</td><td>0.0</td><td>{}</td></tr>
+<tr><td>Intervalo-009</td><td>CSRF inicial</td><td>120</td><td>68</td><td>89</td><td>1</td><td>0.0</td><td>{}</td></tr>
+<tr><td>Intervalo-009</td><td>Prestar</td><td>1753</td><td>288</td><td>351</td><td>14.6083333333333</td><td>0.0</td><td>{}</td></tr>
+<tr><td>Intervalo-009</td><td>Renovar</td><td>903</td><td>264</td><td>332</td><td>7.525</td><td>0.0</td><td>{}</td></tr>
+<tr><td>Intervalo-009</td><td>Limpieza espera</td><td>936</td><td>279</td><td>372</td><td>7.8</td><td>0.0</td><td>{}</td></tr>
+<tr><td>Intervalo-009</td><td>Limpieza devolucion</td><td>1748</td><td>272</td><td>345</td><td>14.5666666666667</td><td>0.0</td><td>{}</td></tr>
+<tr><td>Intervalo-009</td><td>Preparar devolucion</td><td>876</td><td>303</td><td>402</td><td>7.3</td><td>0.0</td><td>{}</td></tr>
+<tr><td>Intervalo-009</td><td>Espera</td><td>934</td><td>282</td><td>373</td><td>7.78333333333333</td><td>0.0</td><td>{}</td></tr>
+<tr><td>Intervalo-009</td><td>Login</td><td>120</td><td>254</td><td>319</td><td>1</td><td>0.0</td><td>{}</td></tr>
+<tr><td>Intervalo-009</td><td>CSRF autenticado</td><td>120</td><td>13</td><td>22</td><td>1</td><td>0.0</td><td>{}</td></tr>
+<tr><td>Intervalo-009</td><td>Devolver</td><td>886</td><td>280</td><td>358</td><td>7.38333333333333</td><td>0.0</td><td>{}</td></tr>
+<tr><td>Intervalo-010</td><td>Detalle</td><td>3764</td><td>34</td><td>87</td><td>62.7333333333333</td><td>0.0</td><td>{}</td></tr>
+<tr><td>Intervalo-010</td><td>Buscar</td><td>3806</td><td>53</td><td>118</td><td>63.4333333333333</td><td>0.0</td><td>{}</td></tr>
+<tr><td>Intervalo-010</td><td>Renovar</td><td>463</td><td>1125</td><td>1501</td><td>7.71666666666667</td><td>0.0</td><td>{}</td></tr>
+<tr><td>Intervalo-010</td><td>Devolver</td><td>455</td><td>1247</td><td>1546</td><td>7.58333333333333</td><td>0.0</td><td>{}</td></tr>
+<tr><td>Intervalo-010</td><td>Prestar</td><td>942</td><td>1277</td><td>1633</td><td>15.7</td><td>0.0</td><td>{}</td></tr>
+<tr><td>Intervalo-010</td><td>Mis prestamos</td><td>1399</td><td>1115</td><td>1543</td><td>23.3166666666667</td><td>0.0</td><td>{}</td></tr>
+<tr><td>Intervalo-010</td><td>Limpieza espera</td><td>430</td><td>1218</td><td>1710</td><td>7.16666666666667</td><td>0.0</td><td>{}</td></tr>
+<tr><td>Intervalo-010</td><td>Espera</td><td>426</td><td>1231</td><td>1623</td><td>7.1</td><td>0.0</td><td>{}</td></tr>
+<tr><td>Intervalo-010</td><td>CSRF inicial</td><td>61</td><td>46</td><td>91</td><td>1.01666666666667</td><td>0.0</td><td>{}</td></tr>
+<tr><td>Intervalo-010</td><td>Limpieza devolucion</td><td>933</td><td>1182</td><td>1490</td><td>15.55</td><td>0.0</td><td>{}</td></tr>
+<tr><td>Intervalo-010</td><td>Login</td><td>61</td><td>230</td><td>404</td><td>1.01666666666667</td><td>0.0</td><td>{}</td></tr>
+<tr><td>Intervalo-010</td><td>CSRF autenticado</td><td>61</td><td>26</td><td>66</td><td>1.01666666666667</td><td>0.0</td><td>{}</td></tr>
+<tr><td>Intervalo-010</td><td>Preparar devolucion</td><td>479</td><td>1275</td><td>1643</td><td>7.98333333333333</td><td>0.0</td><td>{}</td></tr></table>
+<p>Los intervalos de 120 segundos solo agrupan metricas: la entrada de usuarios sigue creciendo cada segundo. Los tiempos se agrupan por inicio de peticion; calentamiento y finalizacion quedan fuera de estas tablas. Con pocas muestras, los percentiles se muestran pero no confirman por si solos un limite. La operacion que incumple primero no identifica por si sola la causa interna.</p></html>

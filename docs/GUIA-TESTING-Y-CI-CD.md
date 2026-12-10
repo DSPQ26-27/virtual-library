@@ -145,11 +145,19 @@ La [configuración E2E](../frontend/playwright.config.js) usa Chromium, un traba
 
 **Gatling** es un generador de tráfico y análisis de respuestas. Este proyecto lo mantiene en el [módulo Maven independiente](../performance/pom.xml), con Java DSL **3.16.1** y plugin Maven **4.22.3**. Un **usuario virtual** es una secuencia simulada de acciones; una **simulación** define escenarios y su inyección. `Simulation` es la clase base, `ScenarioBuilder` describe acciones y `HttpProtocolBuilder` configura HTTP.
 
-En [SesionInicialSimulation](../performance/src/test/java/com/biblioteca/performance/SesionInicialSimulation.java), `.exec()` envía peticiones; `.check()` valida respuestas; `.saveAs("csrf")` conserva el token en la sesión virtual; `.exitHereIfFailed()` detiene ese usuario al fallar. El flujo obtiene CSRF, inicia sesión, obtiene otro CSRF, consulta `/me` y catálogo y cierra sesión. Se ejecutó con un usuario: seis peticiones y cero errores.
+La batería de #126 incluye smoke (dos estudiantes), carga (10, 25 y 50 usuarios
+simultáneos) y estrés continuo (un usuario nuevo por segundo, manteniendo activos a los anteriores).
+Cada prueba prepara una base temporal nueva con 100.000 libros e historial: 500
+estudiantes para smoke/carga o 2100 para estrés, con 2000 cuentas elegibles para
+la subida continua. El estrés termina al confirmar degradación o a los 30 minutos
+por el límite temporal documentado (con reautenticación antes de que caduque la sesión); este último caso no demuestra la capacidad máxima.
+Login, búsqueda, préstamo, devolución y espera pasan por el gateway real; las
+peticiones de preparación quedan fuera de Gatling. La renovación también se cubre.
+Ver [instrucciones y comandos](../performance/README.md).
 
-[CatalogoSimulation](../performance/src/test/java/com/biblioteca/performance/CatalogoSimulation.java) ejercita catálogo, búsquedas por título y autor con `q`, categoría, disponibilidad, páginas y categorías. Limita los tamaños a 1.000, 5.000 y 10.000 libros y usuarios a 1, 5 y 10. Incluye rampa de 2 segundos, 18 segundos de concurrencia configurada, calentamiento de 5 segundos por usuario, consultas con pausas y duración máxima de 22 segundos. En la ejecución local se completaron nueve combinaciones sin errores; los tiempos globales incluyen login y calentamiento. Las ventanas son breves y se solapan, por lo que no constituyen una medición sostenida de capacidad.
-
-**Carga** estudia un uso definido; **estrés** lleva el sistema hacia o más allá de sus límites; un **pico** aumenta usuarios o peticiones rápidamente. Estas ejecuciones fueron progresivas y acotadas, no una prueba de estrés extremo.
+**Carga** estudia un uso definido; **estrés** aumenta la presión hasta observar
+degradación. Los objetivos propuestos por operación son p95 < 500 ms,
+p99 < 1000 ms y errores < 1 %. Son hipótesis locales, no capacidad de producción.
 
 | Métrica                              | Interpretación                                                                         |
 | ------------------------------------ | -------------------------------------------------------------------------------------- |
@@ -159,14 +167,25 @@ En [SesionInicialSimulation](../performance/src/test/java/com/biblioteca/perform
 | Usuarios concurrentes                | Usuarios virtuales activos simultáneamente, no necesariamente solicitudes simultáneas. |
 | Porcentaje de errores                | Solicitudes fallidas dividido por el total; depende también de los checks definidos.   |
 
-[EntornoSeguro](../performance/src/test/java/com/biblioteca/performance/EntornoSeguro.java) exige un destino local y ejecuta [verificar-entorno.ps1](../performance/verificar-entorno.ps1) antes de la simulación. El [Compose propio](../performance/compose.yml) crea backend y PostgreSQL 17 con almacenamiento temporal y sin publicar la base al host. El verificador inspecciona contenedores, red, puertos y conexión; contrasta un marcador aleatorio en la base con la API autenticada y comprueba sesión y CSRF. Al alcanzar 10.000 libros modifica temporalmente un título existente y lo restaura para no exceder el límite. Es una protección para un entorno local controlado, no una defensa frente a quien pueda alterar Docker durante la ejecución.
+[EntornoSeguro](../performance/src/test/java/com/biblioteca/performance/EntornoSeguro.java) permite
+validar el destino de las simulaciones. El [Compose propio](../performance/compose.yml)
+prepara los cuatro microservicios, gateway y PostgreSQL 17.11 con roles por servicio y volumen
+exclusivo. [verificar-entorno.ps1](../performance/verificar-entorno.ps1) comprueba contenedores,
+red, puertos, configuracion y salud. No inserta marcadores, registra usuarios ni prueba recorridos
+de negocio. El lanzador elimina solo los recursos temporales de su ejecucion al terminar.
 
-Desde `performance`, ejecutar `powershell -NoProfile -ExecutionPolicy Bypass -File .\ejecutar.ps1` para la sesión mínima; añadir `-Catalogo` para las nueve combinaciones. No se usa la base de desarrollo ni se generan 100.000 libros. Los informes están en `performance/target/gatling/<ejecución>/index.html`. Para abrir el más reciente desde ese directorio:
+Desde `performance`, ejecutar primero
+`powershell -NoProfile -ExecutionPolicy Bypass -File .\bateria.ps1 -Prueba Smoke`.
+Después, usar `-Prueba Carga` y `-Prueba Estres`. El HTML completo de cada caso
+se conserva en `docs/performance/`, con índice y resumen JSON. Repetir un caso
+actualiza su carpeta, sin acumular carpetas con fecha. Smoke, carga y estrés continuo ya tienen resultados locales guardados; ver
+`docs/performance/LEEME.md` para cifras, entorno, limitaciones y pendientes de entrega.
 
-```powershell
-$informe = Get-ChildItem .\target\gatling -Filter index.html -Recurse | Sort-Object LastWriteTime -Descending | Select-Object -First 1
-Invoke-Item $informe.FullName
-```
+`mvn -f performance/pom.xml test` comprueba los datos y su reparto concurrente;
+Los tests de `ControlEstres` comprueban persistencia, límites y confirmación de
+degradación con muestras suficientes.
+`performance/src/test/powershell/Verificaciones.Tests.ps1` verifica el guardado
+de informes con archivos temporales, sin aplicación ni tráfico de carga.
 
 ## 8. Cobertura con JaCoCo
 
@@ -209,8 +228,8 @@ Requisitos generales en Windows 11: Java 21, Maven o wrapper del backend, Node 2
 | React                | Vitest/Testing Library       | `frontend`    | `npm.cmd run test:components`                                                  | `npm.cmd ci`                            | Tests de componentes en jsdom.                                |
 | Navegador simulado   | Playwright                   | `frontend`    | `npm.cmd run test:browser`                                                     | Chromium, puerto 5179 libre             | Cuatro escenarios con API simulada.                           |
 | E2E real             | Playwright/Spring/PostgreSQL | `frontend`    | `npm.cmd run test:e2e`                                                         | Chromium, Docker, Java 21 y Maven       | Contenedor temporal y cinco recorridos reales.                |
-| Sesión rendimiento   | Gatling                      | `performance` | `powershell -NoProfile -ExecutionPolicy Bypass -File .\ejecutar.ps1`           | Docker, Java 21 y Maven                 | Un usuario; informe HTML.                                     |
-| Catálogo rendimiento | Gatling                      | `performance` | `powershell -NoProfile -ExecutionPolicy Bypass -File .\ejecutar.ps1 -Catalogo` | Los mismos; ejecución explícita         | Nueve etapas, máximo 10.000 libros y 10 usuarios.             |
+| Smoke rendimiento | Gatling | `performance` | `powershell -File .\bateria.ps1 -Prueba Smoke` | Docker, Java 21 y Maven | Recorrido de los cinco procesos; informe HTML. |
+| Carga y estrés | Gatling | `performance` | `powershell -File .\bateria.ps1 -Prueba Carga` / `-Prueba Estres` | Los mismos | Carga: bases nuevas por nivel. Estrés: misma base y entrada continua de usuarios persistentes. Informes en docs/performance. |
 | Cobertura            | JaCoCo                       | `backend`     | `.\mvnw.cmd test`                                                              | Java 21                                 | Genera HTML/XML/CSV para la misma suite H2.                   |
 | CI                   | GitHub Actions               | GitHub        | Actions → Run workflow                                                         | Código y workflow disponibles en GitHub | Resultados remotos y artefactos, si se generan.               |
 
@@ -234,7 +253,7 @@ La suite habitual y la PostgreSQL deben ejecutarse por separado. Si se desea eje
 | Navegador simulado | 4 superadas                                                    | Ejecución local comunicada en la validación anterior; API simulada.                                                        |
 | E2E real           | 5 superadas                                                    | `backend/target/ci-e2e.log` y `frontend/playwright-report/e2e/index.html` actuales; ejecución local.                       |
 | JaCoCo             | 98,5 % líneas; 95,5 % ramas                                    | XML actual; datos de la ejecución H2, no cobertura combinada PostgreSQL.                                                   |
-| Gatling            | Sesión: 6 solicitudes correctas; catálogo: 9 etapas, 0 errores | Resultados de ejecución local anterior; el registro de catálogo existe en `performance/target/catalogo-progresivo.log`.    |
+| Gatling | Smoke y carga 10/25/50 correctos; estrés continuo con degradación a 1200 usuarios | HTML en docs/performance; una comprobación Unicode reproducida y corregida en el feeder futuro; publicación Pages pendiente. |
 | GitHub Actions     | Workflow implementado y validado estáticamente                 | Pendiente de ejecutar en GitHub; no afirmar que CI remota ha pasado.                                                       |
 
 Los logs e informes de `target` y del frontend no son fuentes versionadas y pueden reemplazarse. Los 46 tests unitarios aislados son parte de las 230 ejecuciones habituales; no deben sumarse a ellas. Las pruebas PostgreSQL corresponden a otra ejecución. La cobertura tampoco debe sumarse al número de tests.

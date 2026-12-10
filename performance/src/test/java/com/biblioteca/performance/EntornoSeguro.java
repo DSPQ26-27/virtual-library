@@ -6,7 +6,7 @@ import java.nio.file.Path;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
 
-/** Validación de destino: no sustituye la verificación independiente de la base. */
+/** Ayuda para comprobar que una simulacion utiliza el entorno Docker de rendimiento. */
 final class EntornoSeguro {
     private EntornoSeguro() {
     }
