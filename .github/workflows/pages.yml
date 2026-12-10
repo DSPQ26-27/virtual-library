@@ -1,0 +1,88 @@
+name: Documentación e informes - Pages
+
+# Publica en GitHub Pages (#131) una web con:
+#   doxygen/      documentación del código (Doxyfile de la raíz, #130)
+#   pruebas/      resultados de todos los tests del backend (Surefire)
+#   jacoco/       cobertura de código de todos los módulos (JaCoCo)
+#   performance/  informes de rendimiento de Gatling (docs/performance)
+# En una PR solo se construye, para comprobar que todo funciona; al fusionar en main se publica.
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  construir:
+    name: Construir la web
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      MAVEN_OPTS: >-
+        -Daether.connector.basic.threads=2
+        -Daether.transport.http.retryHandler.count=5
+        -Daether.transport.http.retryHandler.interval=10000
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+          cache-dependency-path: backend/**/pom.xml
+
+      - name: Tests y cobertura de todos los módulos (JaCoCo)
+        working-directory: backend
+        run: mvn --batch-mode --no-transfer-progress verify
+
+      - name: Informe HTML de las pruebas (Surefire)
+        working-directory: backend
+        run: mvn --batch-mode --no-transfer-progress surefire-report:report-only -Daggregate=true -DlinkXRef=false
+
+      - name: Instalar Doxygen y Graphviz
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y doxygen graphviz
+
+      - name: Documentación del código (Doxygen)
+        run: doxygen
+
+      - name: Montar la web
+        run: |
+          mkdir -p _site/doxygen _site/jacoco _site/pruebas _site/performance
+          cp docs/sitio/index.html _site/
+          cp -r build/html/. _site/doxygen/
+          cp -r backend/jacoco-report/target/site/jacoco-aggregate/. _site/jacoco/
+          REPORTE=$(find backend/target -maxdepth 2 -name 'surefire*.html' | head -n 1)
+          test -n "$REPORTE"
+          cp -r "$(dirname "$REPORTE")/." _site/pruebas/
+          cp "$REPORTE" _site/pruebas/index.html
+          cp -r docs/performance/. _site/performance/
+
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: _site
+
+  publicar:
+    name: Publicar en GitHub Pages
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    needs: construir
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    concurrency:
+      group: github-pages
+      cancel-in-progress: false
+    environment:
+      name: github-pages
+      url: ${{ steps.publicar.outputs.page_url }}
+    steps:
+      - uses: actions/configure-pages@v5
+      - uses: actions/deploy-pages@v4
+        id: publicar
