@@ -7,7 +7,9 @@ FROM eclipse-temurin:21-jdk AS compilacion
 ARG MODULO
 WORKDIR /src
 COPY . .
-RUN --mount=type=cache,target=/root/.m2 \
+# Los servicios comparten Maven: solo uno puede instalar el wrapper/actualizar la cache a la vez.
+# El id propio evita reutilizar una cache anterior que haya quedado incompleta por la carrera.
+RUN --mount=type=cache,id=biblioteca-maven,target=/root/.m2,sharing=locked \
     sed -i 's/\r$//' mvnw && chmod +x mvnw && \
     ./mvnw -B -q -pl "${MODULO}" -am package -DskipTests -Djacoco.skip=true && \
     cp "${MODULO}/target/${MODULO}-0.0.1-SNAPSHOT.jar" /app.jar
