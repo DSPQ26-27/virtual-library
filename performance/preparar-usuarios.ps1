@@ -1,4 +1,4 @@
-param([string]$Salida = (Join-Path $PSScriptRoot 'target'), [ValidateRange(500,5000)][int]$Cantidad=500)
+param([string]$Salida = (Join-Path $PSScriptRoot 'target'), [ValidateRange(500,5000)][int]$Cantidad=500, [ValidateSet(10000,100000)][int]$LibrosEsperados=100000)
 $ErrorActionPreference = 'Stop'
 Set-Location $PSScriptRoot
 
@@ -24,7 +24,7 @@ SELECT json_build_object(
   'espera', (SELECT count(*) FROM prestamos.solicitudes_espera)
 );
 '@) | ConvertFrom-Json
-if ($inicial.libros -ne 100000 -or $inicial.usuarios -ne 1 -or $inicial.bibliotecarios -ne 1 -or $inicial.prestamos -ne 0 -or $inicial.espera -ne 0) {
+if ($inicial.libros -ne $LibrosEsperados -or $inicial.usuarios -ne 1 -or $inicial.bibliotecarios -ne 1 -or $inicial.prestamos -ne 0 -or $inicial.espera -ne 0) {
     throw 'Prepare primero un entorno nuevo con el catalogo importado y sin estudiantes.'
 }
 

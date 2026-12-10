@@ -19,7 +19,7 @@ public class BibliotecaSimulation extends Simulation {
     private final String url = EntornoSeguro.destino();
     private final String modo = System.getenv().getOrDefault("BIBLIOTECA_PERF_MODO", "Smoke");
     private final int usuarios = entero("BIBLIOTECA_PERF_USUARIOS", 10, 1, 50);
-    private final int duracion = entero("BIBLIOTECA_PERF_DURACION", 300, 30, 600);
+    private final int duracion = entero("BIBLIOTECA_PERF_DURACION", 300, 30, 1800);
     private final int calentamiento = modo.equals("Smoke") ? 0 : 60;
     private final DatosPrueba datos = new DatosPrueba(Path.of("target/casos.json"), EntornoSeguro.credencial("BIBLIOTECA_PERF_PROJECT"));
     private final AtomicInteger visitasMedidas = new AtomicInteger();
@@ -77,7 +77,7 @@ public class BibliotecaSimulation extends Simulation {
             .assertions(criterios.toArray(Assertion[]::new));
     }
 
-    @Override public void before() { inicio = System.nanoTime(); }
+    @Override public void before() { inicio = System.nanoTime(); Inicio127.marcar(); }
     @Override public void after() { guardarEstado(); }
 
     private ChainBuilder smoke() {

@@ -1,0 +1,21 @@
+﻿{
+    "caso":  "fallo-catalogo",
+    "dockerMemoria":  8165949440,
+    "usuarios":  10,
+    "commit":  "3caa30aa7f371d8aa2aefa1437c9de316001807b",
+    "fecha":  "2026-12-10T13:27:02.4858649+01:00",
+    "libros":  100000,
+    "maquina":  {
+                    "Model":  "TravelMate P214-55-TCO",
+                    "TotalPhysicalMemory":  16852574208
+                },
+    "dockerVersion":  "29.9.2",
+    "segundos":  300,
+    "limites":  "Sin limites por contenedor; recursos compartidos. No es capacidad de produccion.",
+    "dockerCPU":  8,
+    "cpu":  {
+                "Name":  "13th Gen Intel(R) Core(TM) i3-1315U",
+                "NumberOfCores":  6,
+                "NumberOfLogicalProcessors":  8
+            }
+}

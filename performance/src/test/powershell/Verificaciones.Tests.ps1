@@ -131,6 +131,52 @@ try {
     $rechazada=$false
     try { & (Join-Path $origen 'ejecutar.ps1') -Modo Estres -Duracion 2100 } catch { $rechazada=$true }
     Comprobar $rechazada 'Se admite una prueba que supera la sesion JWT sin renovarla.'
+    Copy-Item -LiteralPath (Join-Path $origen 'bateria127.ps1') -Destination $perf
+    $llamadas127=[Collections.Generic.List[object]]::new()
+    function powershell {
+        $a=@($args)
+        $tipo=$a[[array]::IndexOf($a,'-Prueba127')+1]
+        $libros=$a[[array]::IndexOf($a,'-Libros127')+1]
+        $llamadas127.Add([pscustomobject]@{tipo=$tipo;libros=$libros})
+        $global:LASTEXITCODE=0
+    }
+    & (Join-Path $perf 'bateria127.ps1') -Prueba Todo
+    Comprobar ($llamadas127.Count -eq 4) 'Se requieren cuatro ejecuciones independientes de #127.'
+    Comprobar (($llamadas127.libros -join ',') -eq '100000,10000,100000,100000') 'Los dos tamanos de catalogo no coinciden.'
+    Comprobar (($llamadas127.tipo -join ',') -eq 'Resistencia,Escalabilidad,Escalabilidad,Fallo') 'Orden de #127 incorrecto.'
+    # Regresion del 401: la comprobacion del catalogo debe mantener la sesion del login.
+    Copy-Item -LiteralPath (Join-Path $origen 'reducir-catalogo127.ps1') -Destination $perf
+    $peticiones=[Collections.Generic.List[string]]::new()
+    $sesionPrueba=$null
+    function powershell { $global:LASTEXITCODE=0 }
+    function docker { $global:LASTEXITCODE=0 }
+    function Invoke-RestMethod {
+        param($Uri,$Method,$WebSession,$Headers,$ContentType,$Body,$TimeoutSec)
+        Comprobar ($null -ne $WebSession) 'Peticion anonima al comprobar catalogo.'
+        if ($null -eq $script:sesionPrueba) { $script:sesionPrueba=$WebSession }
+        Comprobar ([object]::ReferenceEquals($script:sesionPrueba,$WebSession)) 'Se pierde la cookie entre peticiones.'
+        $ruta=([uri]$Uri).AbsolutePath
+        $peticiones.Add($ruta)
+        switch ($ruta) {
+            '/api/auth/csrf' { return @{token='csrf-prueba'} }
+            '/api/auth/login' {
+                Comprobar ($Method -eq 'Post' -and $Headers['X-CSRF-TOKEN'] -eq 'csrf-prueba') 'Login sin CSRF.'
+                return @{email='importacion-perf@example.test';roles=@('LIBRARIAN')}
+            }
+            '/api/libros' {
+                Comprobar ($peticiones.Contains('/api/auth/login')) 'Catalogo consultado antes del login.'
+                return @{totalElements=10000}
+            }
+            '/api/auth/logout' { Comprobar ($Headers['X-CSRF-TOKEN'] -eq 'csrf-prueba') 'Logout sin CSRF.' }
+            default { throw "Peticion inesperada: $ruta" }
+        }
+    }
+    $urlAnterior=$env:BIBLIOTECA_PERF_URL
+    try {
+        $env:BIBLIOTECA_PERF_URL='http://localhost:53025'
+        & (Join-Path $perf 'reducir-catalogo127.ps1')
+        Comprobar (($peticiones -join ',') -eq '/api/auth/csrf,/api/auth/login,/api/libros,/api/auth/csrf,/api/auth/logout') 'Secuencia de autenticacion incorrecta.'
+    } finally { $env:BIBLIOTECA_PERF_URL=$urlAnterior }
     Write-Host 'Correcto: metricas, recursos HTML, sustitucion, fallos, datos agotados y rutas.'
 } finally {
     Set-Location $anterior

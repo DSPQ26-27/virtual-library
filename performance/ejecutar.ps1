@@ -1,6 +1,8 @@
 param(
     [ValidatePattern('^[A-Za-z_$][A-Za-z0-9_$]*(\.[A-Za-z_$][A-Za-z0-9_$]*)*$')]
     [string]$Simulacion,
+    [ValidateSet("Resistencia","Escalabilidad","Fallo")][string]$Prueba127,
+    [ValidateSet(10000,100000)][int]$Libros127=100000,
     [switch]$ImportarCatalogo,
     [switch]$PrepararUsuarios,
     [switch]$PrepararDatos,
@@ -10,6 +12,7 @@ param(
     [ValidatePattern('^(smoke|carga-[0-9]+|estres)$')][string]$Caso
 )
 $ErrorActionPreference = 'Stop'
+if ($Prueba127 -and $Modo -ne 'Manual') { throw 'No se combinan Prueba127 y los modos de #126.' }
 $Modo = switch ($Modo) { 'Smoke' {'Smoke'}; 'Carga' {'Carga'}; 'Estres' {'Estres'}; default {'Manual'} }
 if ($Modo -ne 'Manual') {
     $PrepararDatos=$true
@@ -22,7 +25,8 @@ if ($Modo -ne 'Manual') {
         if ($Duracion -lt 180) { throw 'El estres requiere al menos 180 segundos para calentar y observar la subida continua.' }
     }
 }
-if ($Modo -ne 'Estres' -and $Duracion -gt 600) { throw 'Carga y smoke admiten como maximo 600 segundos.' }
+if (!$Prueba127 -and $Modo -ne 'Estres' -and $Duracion -gt 600) { throw 'Carga y smoke admiten como maximo 600 segundos.' }
+if ($Prueba127) { $PrepararDatos=$true }
 $cantidadEstudiantes=if ($Modo -eq 'Estres') {2100} else {500}
 Set-Location $PSScriptRoot
 $env:BIBLIOTECA_PERF_MODO=$Modo
@@ -73,13 +77,22 @@ try {
         & powershell -NoProfile -NonInteractive -File .\importar-catalogo.ps1
         if ($LASTEXITCODE -ne 0) { throw 'No se pudo importar y verificar el catalogo.' }
     }
+    if ($Prueba127 -and $Libros127 -eq 10000) {
+        & powershell -NoProfile -NonInteractive -File .\reducir-catalogo127.ps1
+        if ($LASTEXITCODE -ne 0) { throw 'No se pudo preparar el catalogo de 10000 libros.' }
+    }
     if ($PrepararUsuarios -or $PrepararDatos) {
-        & powershell -NoProfile -NonInteractive -File .\preparar-usuarios.ps1 -Cantidad $cantidadEstudiantes
+        & powershell -NoProfile -NonInteractive -File .\preparar-usuarios.ps1 -Cantidad $cantidadEstudiantes -LibrosEsperados $(if ($Prueba127) {$Libros127} else {100000})
         if ($LASTEXITCODE -ne 0) { throw 'No se pudieron crear y verificar los estudiantes.' }
     }
     if ($PrepararDatos) {
-        & powershell -NoProfile -NonInteractive -File .\preparar-prestamos.ps1 -CantidadUsuarios $cantidadEstudiantes
+        & powershell -NoProfile -NonInteractive -File .\preparar-prestamos.ps1 -CantidadUsuarios $cantidadEstudiantes -LibrosEsperados $(if ($Prueba127) {$Libros127} else {100000})
         if ($LASTEXITCODE -ne 0) { throw 'No se pudieron preparar y verificar los prestamos e historial.' }
+    }
+    if ($Prueba127) {
+        & .\caso127.ps1 -Prueba $Prueba127 -Libros $Libros127 -ArgumentosMaven $gatlingArgs
+        if ($LASTEXITCODE -ne 0) { throw 'La prueba #127 no cumple sus comprobaciones; consultar su informe.' }
+        return
     }
     Write-Host "Entorno preparado: $env:BIBLIOTECA_PERF_URL"
     if ($Simulacion) {

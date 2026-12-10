@@ -1,0 +1,61 @@
+﻿{
+    "usuariosSimultaneos":  50,
+    "commit":  "3caa30aa7f371d8aa2aefa1437c9de316001807b",
+    "codigoMaven":  0,
+    "erroresPorcentaje":  0,
+    "segundosMedidosConfigurados":  1800,
+    "fecha":  "2026-12-10T13:06:56.1970401+01:00",
+    "condiciones":  "Entorno #127: consultar entorno127.json y recursos.csv. Resultados locales, no capacidad de produccion.",
+    "estado":  "correcta",
+    "ejecucion":  {
+                      "datosAgotados":  0,
+                      "enUso":  0,
+                      "cuarentena":  0,
+                      "visitasMedidas":  6125,
+                      "visitasTerminadas":  6125,
+                      "smokeTerminado":  false
+                  },
+    "cambiosPendientes":  [
+                              " M performance/README.md",
+                              " M performance/datos-prestamos.sql",
+                              " M performance/ejecutar.ps1",
+                              " M performance/guardar-informe.ps1",
+                              " M performance/preparar-prestamos.ps1",
+                              " M performance/preparar-usuarios.ps1",
+                              " M performance/src/test/java/com/biblioteca/performance/BibliotecaSimulation.java",
+                              " M performance/src/test/powershell/Verificaciones.Tests.ps1",
+                              "?? docs/performance/resistencia/",
+                              "?? performance/bateria127.ps1",
+                              "?? performance/caso127.ps1",
+                              "?? performance/monitor127.ps1",
+                              "?? performance/reducir-catalogo127.ps1",
+                              "?? performance/src/test/java/com/biblioteca/performance/DisponibilidadSimulation.java",
+                              "?? performance/src/test/java/com/biblioteca/performance/Inicio127.java",
+                              "?? performance/src/test/java/com/biblioteca/performance/Inicio127Test.java"
+                          ],
+    "p95GlobalMs":  133,
+    "errores":  0,
+    "p99GlobalMs":  196,
+    "modo":  "Resistencia",
+    "integridad":  {
+                       "correcta":  true,
+                       "comprobaciones":  {
+                                              "prestamosDuplicados":  0,
+                                              "limitesSuperados":  0,
+                                              "estadosIncoherentes":  0,
+                                              "esperasDuplicadas":  0,
+                                              "referenciasHuerfanas":  0,
+                                              "replicasPendientes":  0,
+                                              "outboxPendiente":  0
+                                          }
+                   },
+    "caso":  "resistencia",
+    "metricas":  "Globales: incluyen calentamiento y mantenimiento. Los SLO se comprueban por operacion en Medicion; consultar el HTML.",
+    "estres":  null,
+    "calentamientoSegundos":  60,
+    "peticionesPorSegundoGlobal":  22.93,
+    "peticiones":  43110,
+    "monitorEstado":  "Completed",
+    "muestrasRecursos":  1464,
+    "conexionesPostgreSQLMaximas":  41
+}
