@@ -258,7 +258,8 @@ Evidencias por caso:
 
 Los cuatro ensayos estan ejecutados y conservados con sus mediciones y
 comparacion. El SLO incumplido de 100000 forma parte del resultado, no invalida
-el ensayo. Quedan la revision/integracion y la publicacion efectiva en GitHub Pages.
+el ensayo. La entrega esta integrada mediante la PR #183. Sigue pendiente
+la publicacion efectiva en GitHub Pages.
 La preparacion del workflow y los enlaces locales no equivalen a publicar.
 El analisis de cuellos internos y propuestas de mejora corresponde a #128.
 
@@ -270,3 +271,13 @@ publicacion queda pendiente de que una persona administradora configure
 Settings > Pages > Source: GitHub Actions. Despues de integrar esta entrega,
 ejecutar el workflow manual `Informes de rendimiento - Pages` sobre main y
 comprobar la URL de su deployment. No se afirma que exista ya una URL publica.
+
+
+## Informe de la tarea #128
+
+[Informe completo de límites, cuellos de botella y mejoras](informe-128.html).
+Reúne las métricas de los nueve escenarios de #126/#127, las condiciones del
+equipo, los límites observados y propuestas priorizadas. Distingue el bloqueo
+global confirmado por código de su impacto aún no medido, y las correcciones
+del banco de pruebas de las optimizaciones del backend propuestas. No cambia
+SLO ni resultados históricos y no afirma capacidad de producción.
