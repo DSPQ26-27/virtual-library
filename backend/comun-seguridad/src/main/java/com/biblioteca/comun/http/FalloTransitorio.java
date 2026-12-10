@@ -16,11 +16,13 @@ import org.springframework.web.client.RestClientResponseException;
  */
 public class FalloTransitorio implements MethodRetryPredicate {
 
+    /** Spring pregunta aquí si debe repetir la llamada que ha fallado. */
     @Override
     public boolean shouldRetry(Method metodo, Throwable error) {
         return esTransitorio(error);
     }
 
+    /** Fallo de red o de tiempo (conexión rechazada, cortada o timeout): sí merece la pena reintentar. */
     public static boolean esTransitorio(Throwable error) {
         for (Throwable causa = error; causa != null; causa = causa.getCause() == causa ? null : causa.getCause()) {
             if (causa instanceof ResourceAccessException) {

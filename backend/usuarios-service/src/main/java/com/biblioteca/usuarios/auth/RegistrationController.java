@@ -18,6 +18,10 @@ public class RegistrationController {
         this.registrationService = registrationService;
     }
 
+    /**
+     * {@code POST /api/auth/register}: crea una cuenta de estudiante. Responde 201; 400 si los datos no
+     * son válidos; 409 si el correo ya está registrado.
+     */
     @PostMapping("/register")
     public ResponseEntity<RegisterResponse> register(@Valid @RequestBody RegisterRequest request) {
         RegisterResponse created = registrationService.register(request);

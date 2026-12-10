@@ -7,6 +7,7 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+/** Acceso a la tabla {@code avisos}. */
 public interface AvisoRepository extends JpaRepository<Aviso, Long> {
     boolean existsByClaveEvento(String claveEvento);
 

@@ -9,6 +9,7 @@ import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.stereotype.Service;
 
+/** Carga el usuario por correo para que Spring Security compruebe la contraseña en el login. */
 @Service
 public class LibraryUserDetailsService implements UserDetailsService {
 
@@ -18,6 +19,7 @@ public class LibraryUserDetailsService implements UserDetailsService {
         this.usuarioRepository = usuarioRepository;
     }
 
+    /** Busca la cuenta por correo (sin distinguir mayúsculas); si no existe, el login falla con 401. */
     @Override
     public UserDetails loadUserByUsername(String email) {
 

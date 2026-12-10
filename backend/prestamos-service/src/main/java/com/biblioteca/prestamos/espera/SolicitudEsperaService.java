@@ -36,6 +36,11 @@ public class SolicitudEsperaService {
         this.transaccion = new TransactionTemplate(transacciones);
     }
 
+    /**
+     * Apunta al estudiante a la cola de un libro. Fuera de la transacción comprueba al estudiante
+     * (Usuarios) y el libro (Catálogo); dentro, con el bloqueo global, rechaza duplicados y libros con
+     * copias libres y guarda la solicitud PENDIENTE.
+     */
     public SolicitudEsperaResponse apuntarse(Long usuarioId, Long libroId) {
         // Estado del estudiante y libro antes de abrir la transacción (503 si no responden).
         EstadoUsuario estudiante = usuarios.estado(usuarioId).orElseThrow(UsuarioNoValidoException::new);
@@ -87,6 +92,7 @@ public class SolicitudEsperaService {
                 .toList();
     }
 
+    /** Cancela una solicitud propia; si ya tiene un préstamo asignado se rechaza (409). */
     public SolicitudEsperaResponse cancelar(Long usuarioId, Long solicitudId) {
         SolicitudEspera solicitud = transaccion.execute(estado -> cancelarEnTransaccion(usuarioId, solicitudId));
         return SolicitudEsperaResponse.from(solicitud,

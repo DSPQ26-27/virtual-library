@@ -28,6 +28,10 @@ public class ImportacionController {
         this.servicio = servicio;
     }
 
+    /**
+     * {@code POST /api/importaciones}: lanza una importación en segundo plano. Responde 202 con su id
+     * (su estado se consulta con GET); 409 si ya hay una en curso.
+     */
     @Operation(summary = "Lanza una importación del catálogo en segundo plano")
     @Parameter(name = "X-CSRF-TOKEN", in = ParameterIn.HEADER, required = true,
         description = "Token de la cookie XSRF-TOKEN")
@@ -39,12 +43,14 @@ public class ImportacionController {
         return ResponseEntity.accepted().location(URI.create("/api/importaciones/" + importacion.id())).body(importacion);
     }
 
+    /** {@code GET /api/importaciones}: las últimas 20 importaciones. */
     @Operation(summary = "Últimas 20 importaciones")
     @GetMapping
     public List<ImportacionResponse> recientes() {
         return servicio.recientes();
     }
 
+    /** {@code GET /api/importaciones/{id}}: estado y progreso de una importación; 404 si no existe. */
     @Operation(summary = "Estado y progreso de una importación")
     @ApiResponse(responseCode = "404", description = "La importación no existe")
     @GetMapping("/{id}")

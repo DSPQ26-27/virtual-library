@@ -24,6 +24,9 @@ public class SeguridadComun {
         this.errores = errores;
     }
 
+    /**
+     * Añade a la cadena de filtros del servicio la parte común: sin sesión, JWT en cookie, token interno y errores 401/403.
+     */
     public HttpSecurity aplicar(HttpSecurity http) throws Exception {
         return http
             .sessionManagement(sesion -> sesion.sessionCreationPolicy(SessionCreationPolicy.STATELESS))

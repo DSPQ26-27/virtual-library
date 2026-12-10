@@ -20,6 +20,7 @@ import org.springframework.web.service.invoker.HttpServiceProxyFactory;
 @Configuration
 public class CatalogoClientConfig {
 
+    /** Crea el cliente de la API interna de importación de Catálogo. */
     @Bean
     @ConditionalOnMissingBean(CatalogoClient.class)
     public CatalogoClient catalogoClient(

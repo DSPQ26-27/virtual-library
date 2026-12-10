@@ -28,6 +28,7 @@ public class JwtCookieAuthenticationFilter extends OncePerRequestFilter {
         this.revocados = revocados;
     }
 
+    /** Lee la cookie, valida el JWT y, si es correcto y no está revocado, deja al usuario autenticado. */
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws ServletException, IOException {

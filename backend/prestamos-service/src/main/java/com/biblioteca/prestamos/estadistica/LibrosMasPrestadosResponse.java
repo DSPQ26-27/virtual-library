@@ -3,6 +3,7 @@ package com.biblioteca.prestamos.estadistica;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.util.List;
 
+/** Respuesta del ranking de libros más prestados. */
 public record LibrosMasPrestadosResponse(
     List<Libro> libros,
     @Schema(description = "Falta algún título o Catálogo no ha respondido; los recuentos se conservan")

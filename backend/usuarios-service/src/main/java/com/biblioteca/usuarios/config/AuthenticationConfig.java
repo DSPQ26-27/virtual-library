@@ -8,8 +8,13 @@ import org.springframework.security.authentication.dao.DaoAuthenticationProvider
 import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
+/** Configura cómo se comprueban email y contraseña en el login. */
 @Configuration
 public class AuthenticationConfig {
+    /**
+     * Gestor de autenticación: busca al usuario por correo (LibraryUserDetailsService) y compara la
+     * contraseña con su hash BCrypt.
+     */
     @Bean
     public AuthenticationManager authenticationManager(UserDetailsService users, PasswordEncoder encoder) {
         var provider = new DaoAuthenticationProvider(users);

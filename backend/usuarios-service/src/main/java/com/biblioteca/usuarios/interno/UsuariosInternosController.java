@@ -32,6 +32,7 @@ public class UsuariosInternosController {
         this.usuarios = usuarios;
     }
 
+    /** {@code GET /internal/usuarios/{id}/estado}: si la cuenta está activa y su rol; 404 si no existe. */
     @GetMapping("/{id}/estado")
     @Transactional(readOnly = true)
     public EstadoUsuario estado(@PathVariable long id) {

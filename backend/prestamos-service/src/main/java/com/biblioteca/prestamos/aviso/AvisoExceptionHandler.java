@@ -9,14 +9,17 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.server.ResponseStatusException;
 
+/** Errores de {@code /api/avisos} en ProblemDetail con código. */
 @RestControllerAdvice(assignableTypes = AvisoController.class)
 public class AvisoExceptionHandler {
+    /** Aviso inexistente o ajeno: 404 {@code AVISO_NO_ENCONTRADO}. */
     @ExceptionHandler(ResponseStatusException.class)
     public ProblemDetail noEncontrado(ResponseStatusException error, HttpServletRequest request) {
         return RespuestasErrorSeguridad.problema(HttpStatus.NOT_FOUND, "AVISO_NO_ENCONTRADO",
             error.getReason(), request.getRequestURI());
     }
 
+    /** Id no numérico en la URL: 400 {@code DATOS_NO_VALIDOS}. */
     @ExceptionHandler(MethodArgumentTypeMismatchException.class)
     public ProblemDetail idInvalido(HttpServletRequest request) {
         return RespuestasErrorSeguridad.problema(HttpStatus.BAD_REQUEST, "DATOS_NO_VALIDOS",

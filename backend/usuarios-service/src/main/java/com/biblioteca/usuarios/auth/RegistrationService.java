@@ -11,6 +11,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+/** Alta de estudiantes (US01). */
 @Service
 public class RegistrationService {
 
@@ -25,6 +26,10 @@ public class RegistrationService {
         this.passwordEncoder = passwordEncoder;
     }
 
+    /**
+     * Normaliza el correo, rechaza duplicados, guarda la contraseña como hash BCrypt y crea la cuenta
+     * activa con rol de estudiante.
+     */
     @Transactional
     public RegisterResponse register(RegisterRequest request) {
 

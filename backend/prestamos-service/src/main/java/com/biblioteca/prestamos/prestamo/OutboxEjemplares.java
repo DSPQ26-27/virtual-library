@@ -18,6 +18,7 @@ public class OutboxEjemplares {
         this.outbox = outbox;
     }
 
+    /** Guarda el estado actual de la copia como aviso pendiente (uno por copia: el último gana). */
     @Transactional(propagation = Propagation.MANDATORY)
     public void registrar(EjemplarCirculacion copia) {
         outbox.findById(copia.getEjemplarId()).ifPresentOrElse(

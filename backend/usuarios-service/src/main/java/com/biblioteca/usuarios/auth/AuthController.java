@@ -29,6 +29,10 @@ import org.springframework.web.bind.annotation.RestController;
 import io.swagger.v3.oas.annotations.Parameter;
 import org.springframework.web.bind.annotation.RequestHeader;
 
+/**
+ * Autenticación, en {@code /api/auth}: token CSRF, login, usuario actual y logout.
+ * La sesión es un JWT en la cookie HttpOnly {@code BIBLIOTECA_TOKEN}; el servidor no guarda sesión.
+ */
 @RestController
 @RequestMapping("/api/auth")
 public class AuthController {
@@ -52,11 +56,18 @@ public class AuthController {
         this.csrfStrategy = new CsrfAuthenticationStrategy(csrfTokenRepository);
     }
 
+    /**
+     * {@code GET /api/auth/csrf}: público; crea la cookie XSRF-TOKEN y devuelve el token para la cabecera X-CSRF-TOKEN.
+     */
     @GetMapping("/csrf")
     public CsrfResponse csrf(CsrfToken token) {
         return new CsrfResponse(token.getHeaderName(), token.getToken());
     }
 
+/**
+ * {@code POST /api/auth/login}: comprueba correo y contraseña, renueva el token CSRF y deja el JWT en
+ * la cookie. Responde 200 con el usuario; 401 si las credenciales no son válidas o la cuenta está inactiva.
+ */
 @PostMapping("/login")
 public UserResponse login(
         @Valid @RequestBody LoginRequest body,
@@ -98,6 +109,7 @@ public UserResponse login(
 }
 
 
+    /** {@code GET /api/auth/me}: datos del usuario de la cookie JWT; 401 si no hay sesión. */
     @GetMapping("/me")
     public UserResponse me(@AuthenticationPrincipal UsuarioAutenticado user) {
         if (user == null) {
@@ -106,6 +118,7 @@ public UserResponse login(
         return UserResponse.from(user);
     }
 
+    /** {@code POST /api/auth/logout}: anula el JWT hasta que caduque y borra las cookies (204). */
     @PostMapping("/logout")
     public ResponseEntity<Void> logout(HttpServletRequest request, HttpServletResponse response) {
         // Anula el JWT actual hasta su caducidad y borra las cookies de token y CSRF.

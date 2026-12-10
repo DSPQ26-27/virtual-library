@@ -7,6 +7,7 @@ import org.springframework.boot.autoconfigure.SpringBootApplication;
 @SpringBootApplication
 public class UsuariosApplication {
 
+    /** Arranca el servicio de Usuarios (puerto 8081). */
     public static void main(String[] args) {
         SpringApplication.run(UsuariosApplication.class, args);
     }

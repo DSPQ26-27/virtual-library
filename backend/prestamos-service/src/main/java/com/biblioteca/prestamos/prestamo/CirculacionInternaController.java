@@ -44,18 +44,21 @@ public class CirculacionInternaController {
                         @Pattern(regexp = "DISPONIBLE|PRESTADO") String estado,
                         @Size(max = 50) String codigo) {}
 
+    /** Alta, reactivación, retirada o estado manual de una copia (idempotente). */
     @PutMapping("/internal/ejemplares/{id}")
     public EstadoCirculacion actualizar(@PathVariable @Positive long id, @Valid @RequestBody Datos datos) {
         if (id <= 0) throw new IllegalArgumentException("Identificador no válido");
         return circulacion.actualizarEjemplar(id, datos.libroId(), datos.activo(), datos.estado(), datos.codigo());
     }
 
+    /** Retira de la circulación todas las copias de un libro y devuelve cuántas eran. */
     @PutMapping("/internal/libros/{id}/retirada")
     public Map<String, Integer> retirarLibro(@PathVariable long id) {
         if (id <= 0) throw new IllegalArgumentException("Identificador no válido");
         return Map.of("ejemplares", circulacion.retirarLibro(id));
     }
 
+    /** Cambio incompatible con un préstamo activo: 409 con su código. */
     @ExceptionHandler(CirculacionConflictoException.class)
     public ResponseEntity<ProblemDetail> conflicto(CirculacionConflictoException ex) {
         ProblemDetail problema = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, ex.getMessage());
@@ -64,6 +67,7 @@ public class CirculacionInternaController {
         return ResponseEntity.status(HttpStatus.CONFLICT).body(problema);
     }
 
+    /** Datos o identificadores no válidos: 400 {@code DATOS_NO_VALIDOS}. */
     @ExceptionHandler({MethodArgumentNotValidException.class, HandlerMethodValidationException.class,
         HttpMessageNotReadableException.class, MethodArgumentTypeMismatchException.class,
         IllegalArgumentException.class})

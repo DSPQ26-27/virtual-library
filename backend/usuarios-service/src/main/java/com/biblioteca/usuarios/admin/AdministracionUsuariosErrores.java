@@ -10,8 +10,13 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.server.ResponseStatusException;
 
+/** Errores de la administración de usuarios en ProblemDetail con código. */
 @RestControllerAdvice(assignableTypes = AdministracionUsuariosController.class)
 public class AdministracionUsuariosErrores {
+    /**
+     * Errores de negocio: 404 {@code USUARIO_NO_ENCONTRADO}, 409 {@code AUTOMODIFICACION_NO_PERMITIDA}
+     * o 400 {@code DATOS_NO_VALIDOS}.
+     */
     @ExceptionHandler(ResponseStatusException.class)
     public ProblemDetail negocio(ResponseStatusException error, HttpServletRequest request) {
         HttpStatus estado = HttpStatus.valueOf(error.getStatusCode().value());
@@ -20,6 +25,7 @@ public class AdministracionUsuariosErrores {
         return RespuestasErrorSeguridad.problema(estado, codigo, error.getReason(), request.getRequestURI());
     }
 
+    /** Cuerpo, campos o parámetros no válidos: 400 {@code DATOS_NO_VALIDOS}. */
     @ExceptionHandler({MethodArgumentNotValidException.class, HttpMessageNotReadableException.class,
         MethodArgumentTypeMismatchException.class})
     public ProblemDetail datos(HttpServletRequest request) {

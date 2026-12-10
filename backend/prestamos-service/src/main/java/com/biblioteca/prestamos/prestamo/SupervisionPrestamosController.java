@@ -21,6 +21,10 @@ public class SupervisionPrestamosController {
         this.supervision = supervision;
     }
 
+    /**
+     * {@code GET /api/prestamos}: página de préstamos filtrada por estado (ACTIVO, VENCIDO o DEVUELTO;
+     * sin estado, todos), con nombre del estudiante y título. 400 si el filtro o la paginación no son válidos.
+     */
     @GetMapping
     @Operation(summary = "Supervisar préstamos por estado",
         description = "Solo LIBRARIAN y ADMIN. Sin estado devuelve todos. ACTIVO excluye vencidos; "

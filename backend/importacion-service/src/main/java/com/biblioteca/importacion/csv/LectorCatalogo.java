@@ -51,6 +51,7 @@ public class LectorCatalogo {
         this.librosEsperados = librosEsperados;
     }
 
+    /** Lee y valida los tres CSV del ZIP; si algo falla, lanza CatalogoNoValidoException sin enviar nada. */
     public List<LibroImportado> leer(Path zip) {
         if (!Files.isReadable(zip)) {
             throw new CatalogoNoValidoException(List.of("No se encuentra el archivo " + zip + "."));

@@ -19,6 +19,7 @@ public class CookieJwt {
         this.maxAge = properties.getJwt().getExpiracion();
     }
 
+    /** Nombre de la cookie del JWT ({@code BIBLIOTECA_TOKEN} por defecto). */
     public String nombre() {
         return nombre;
     }
@@ -33,6 +34,7 @@ public class CookieJwt {
         return base("").maxAge(Duration.ZERO).build();
     }
 
+    /** Lee el JWT de la cookie de la petición, si viene. */
     public Optional<String> leer(HttpServletRequest request) {
         Cookie[] cookies = request.getCookies();
         if (cookies == null) {

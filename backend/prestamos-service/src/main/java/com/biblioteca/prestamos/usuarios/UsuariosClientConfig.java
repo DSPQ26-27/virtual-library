@@ -21,6 +21,9 @@ import org.springframework.web.service.invoker.HttpServiceProxyFactory;
 @Configuration
 public class UsuariosClientConfig {
 
+    /**
+     * Crea el cliente de la API interna de Usuarios (solo si no hay otro, por ejemplo uno falso en pruebas).
+     */
     @Bean
     @ConditionalOnMissingBean(UsuariosClient.class)
     public UsuariosClient usuariosClient(

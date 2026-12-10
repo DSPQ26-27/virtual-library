@@ -7,6 +7,7 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+/** Acceso a la tabla del outbox (avisos pendientes de enviar a Catálogo). */
 public interface EventoOutboxRepository extends JpaRepository<EventoOutbox, Long> {
 
     @Query("SELECT e FROM EventoOutbox e ORDER BY e.creadoEn, e.ejemplarId")

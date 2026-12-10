@@ -57,6 +57,7 @@ public class Ejemplar {
     public boolean isActivo() { return activo; }
     public long getVersionCirculacion() { return versionCirculacion; }
 
+    /** Cambia el código de la copia y su estado manual (lo edita el bibliotecario). */
     public void actualizarDatos(String codigo, EstadoEjemplar estado) {
         this.codigo = codigo;
         this.estado = estado;

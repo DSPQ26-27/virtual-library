@@ -28,18 +28,21 @@ public class RespuestasErrorSeguridad implements AuthenticationEntryPoint, Acces
 
     private static final JsonMapper JSON = JsonMapper.builder().build();
 
+    /** Petición sin autenticación válida: 401 {@code NO_AUTENTICADO}. */
     @Override
     public void commence(HttpServletRequest request, HttpServletResponse response,
                          AuthenticationException exception) throws IOException {
         noAutenticado(request, response, MENSAJE_NO_AUTENTICADO);
     }
 
+    /** Usuario autenticado sin permiso (rol o CSRF): 403 {@code ACCESO_DENEGADO}. */
     @Override
     public void handle(HttpServletRequest request, HttpServletResponse response,
                        AccessDeniedException exception) throws IOException {
         escribir(request, response, HttpStatus.FORBIDDEN, ACCESO_DENEGADO, MENSAJE_ACCESO_DENEGADO);
     }
 
+    /** Escribe un 401 con el detalle indicado. */
     public void noAutenticado(HttpServletRequest request, HttpServletResponse response, String detalle)
             throws IOException {
         escribir(request, response, HttpStatus.UNAUTHORIZED, NO_AUTENTICADO, detalle);

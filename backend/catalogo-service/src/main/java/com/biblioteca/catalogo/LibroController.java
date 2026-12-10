@@ -26,11 +26,16 @@ public class LibroController {
         this.libroService = libroService;
     }
 
+    /** {@code GET /api/libros/categorias}: categorías existentes, para el filtro del catálogo. */
     @GetMapping("/categorias")
     public List<String> listarCategorias() {
         return libroService.listarCategorias();
     }
 
+    /**
+     * {@code GET /api/libros}: catálogo paginado, con búsqueda por texto, categoría y vista
+     * (todos o solo disponibles). Para cualquier usuario autenticado.
+     */
     @GetMapping
     public PaginaLibrosResponse listarLibros(
             @RequestParam(name = "q", required = false) String texto,

@@ -83,6 +83,10 @@ public class PrestamoService {
         return new MisPrestamosResponse(activos, historial, !titulos.completos());
     }
 
+    /**
+     * Crea un préstamo: comprueba al estudiante en Usuarios y, con el bloqueo global, aplica las reglas
+     * vigentes, toma la primera copia libre, la marca PRESTADO y la apunta en el outbox.
+     */
     public PrestamoResponse prestar(long usuarioId, long libroId) {
         // 1. Antes de abrir la transacción: el estudiante debe existir en Usuarios (503 si no responde)
         usuarios.estado(usuarioId).orElseThrow(UsuarioNoValidoException::new);
@@ -126,6 +130,10 @@ public class PrestamoService {
         return prestamo;
     }
 
+    /**
+     * Devuelve un préstamo propio, libera la copia, la asigna al primero de la cola (FIFO) si lo hay y
+     * registra el aviso y el outbox, todo en la misma transacción.
+     */
     @Transactional
     public DevolucionResponse devolver(Long usuarioId, Long prestamoId) {
         solicitudesEspera.bloquearOperaciones();
@@ -150,6 +158,10 @@ public class PrestamoService {
         return new DevolucionResponse(prestamo.getId(), prestamo.getEstado(), prestamo.getFechaDevolucion());
     }
 
+    /**
+     * Renueva un préstamo propio activo y no vencido, si quedan renovaciones según la configuración y no
+     * hay estudiantes esperando ese libro sin copias libres.
+     */
     public RenovacionResponse renovar(Long usuarioId, Long prestamoId) {
         // Antes de abrir la transacción (503 si Usuarios no responde)
         EstadoUsuario estudiante = usuarios.estado(usuarioId).orElseThrow(PrestamoNoEncontradoException::new);

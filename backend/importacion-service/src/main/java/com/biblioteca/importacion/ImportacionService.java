@@ -72,11 +72,13 @@ public class ImportacionService {
         return consultar(id);
     }
 
+    /** Estado de una importación. */
     public ImportacionResponse consultar(long id) {
         return transaccion.execute(estado -> importaciones.findById(id).map(ImportacionResponse::from)
             .orElseThrow(ImportacionNoEncontradaException::new));
     }
 
+    /** Las 20 importaciones más recientes. */
     public List<ImportacionResponse> recientes() {
         return transaccion.execute(estado ->
             importaciones.findTop20ByOrderByIdDesc().stream().map(ImportacionResponse::from).toList());

@@ -36,6 +36,7 @@ public class EjemplarGestionService {
             lista.stream().filter(Ejemplar::isPrestable).count());
     }
 
+    /** Crea la copia y la da de alta en Préstamos dentro de la misma transacción. */
     @Transactional
     public EjemplarResponse crear(Long libroId, EjemplarRequest datos) {
         Libro libro = libros.findById(libroId).orElseThrow(LibroNoEncontradoException::new);
@@ -46,6 +47,7 @@ public class EjemplarGestionService {
         return sincronizar(ejemplar, true, datos.estado());
     }
 
+    /** Edita la copia y comunica el cambio a Préstamos (que decide si es compatible con sus préstamos). */
     @Transactional
     public EjemplarResponse editar(Long libroId, Long ejemplarId, EjemplarRequest datos) {
         Ejemplar ejemplar = buscar(libroId, ejemplarId);
@@ -61,6 +63,7 @@ public class EjemplarGestionService {
         return EjemplarResponse.from(ejemplar);
     }
 
+    /** Retira la copia (sin borrarla) y lo comunica a Préstamos; 409 si tiene un préstamo activo. */
     @Transactional
     public void retirar(Long libroId, Long ejemplarId) {
         Ejemplar ejemplar = buscar(libroId, ejemplarId);

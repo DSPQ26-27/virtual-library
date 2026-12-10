@@ -30,6 +30,7 @@ public class PrestamoController {
         this.prestamos = prestamos;
     }
 
+    /** {@code GET /api/prestamos/mios}: préstamos activos e historial del estudiante. */
     @Operation(summary = "Consultar mis préstamos",
         description = "Devuelve los préstamos activos y el historial del estudiante de la sesión autenticada.")
     @ApiResponses({
@@ -43,6 +44,11 @@ public class PrestamoController {
         return prestamos.misPrestamos(usuario.getId());
     }
 
+    /**
+     * {@code POST /api/prestamos}: el estudiante pide un libro y se le asigna una copia libre con los
+     * días de la configuración vigente. Responde 201; 409 si tiene vencidos, ha llegado al máximo de
+     * préstamos o no quedan copias; 404 si el libro no existe o está retirado.
+     */
     @Operation(summary = "Pedir un préstamo",
         description = "El estudiante de la sesión pide un libro y se le asigna automáticamente "
             + "un ejemplar disponible con vencimiento a 30 días. Requiere el token CSRF en X-CSRF-TOKEN.")
@@ -62,6 +68,10 @@ public class PrestamoController {
         return ResponseEntity.status(HttpStatus.CREATED).body(prestamo);
     }
 
+    /**
+     * {@code POST /api/prestamos/{id}/devolucion}: devuelve un préstamo propio. Si hay cola de espera, la
+     * copia se asigna al siguiente estudiante. 404 si no existe o es ajeno; 409 si ya estaba devuelto.
+     */
     @Operation(summary = "Devolver un préstamo propio",
         description = "El estudiante autenticado devuelve un préstamo activo de su sesión. "
             + "Requiere autenticación por sesión y token CSRF en X-CSRF-TOKEN.",
@@ -81,6 +91,11 @@ public class PrestamoController {
         return ResponseEntity.ok(prestamos.devolver(usuario.getId(), id));
     }
 
+    /**
+     * {@code POST /api/prestamos/{id}/renovacion}: amplía el vencimiento con los días vigentes, hasta el
+     * máximo de renovaciones configurado. 409 si está vencido o devuelto, se superaría el límite, el
+     * estudiante está bloqueado o hay lista de espera sin copias libres.
+     */
     @Operation(summary = "Renovar un préstamo propio",
         description = "Amplía 30 días el vencimiento actual, hasta 2 veces. Solo permite préstamos propios, "
             + "activos y no vencidos de estudiantes sin bloqueo. Rechaza la renovación si hay solicitudes "

@@ -14,12 +14,14 @@ import org.springframework.web.method.annotation.MethodArgumentTypeMismatchExcep
 @RestControllerAdvice(assignableTypes = UsuariosInternosController.class)
 public class UsuariosInternosExceptionHandler {
 
+    /** Usuario inexistente: 404. */
     @ExceptionHandler(UsuarioNoEncontradoException.class)
     public ProblemDetail noEncontrado(UsuarioNoEncontradoException ex, HttpServletRequest request) {
         return RespuestasErrorSeguridad.problema(HttpStatus.NOT_FOUND, "USUARIO_NO_ENCONTRADO", ex.getMessage(),
             request.getRequestURI());
     }
 
+    /** Petición mal formada o demasiados ids: 400. */
     @ExceptionHandler({MethodArgumentNotValidException.class, HttpMessageNotReadableException.class,
         MethodArgumentTypeMismatchException.class})
     public ProblemDetail peticionNoValida(HttpServletRequest request) {

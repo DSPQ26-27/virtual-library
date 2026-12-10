@@ -31,6 +31,7 @@ public class SupervisionPrestamosService {
         this.lectura.setReadOnly(true);
     }
 
+    /** Lee la página localmente y luego pide, por lotes, los datos de los estudiantes y los títulos. */
     public PaginaSupervisionResponse consultar(EstadoSupervision estado, int page, int size, String sort) {
         PageRequest solicitud = pagina(page, size, sort);
         // El filtro y la etiqueta usan el mismo instante, incluso en el límite del vencimiento.

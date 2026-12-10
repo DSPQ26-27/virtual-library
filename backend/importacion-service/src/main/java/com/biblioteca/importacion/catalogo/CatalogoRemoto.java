@@ -26,6 +26,7 @@ public class CatalogoRemoto {
         this.cliente = cliente;
     }
 
+    /** Envía un lote de libros a Catálogo. */
     @Retryable(predicate = FalloTransitorio.class,
         maxRetriesString = "${servicios.catalogo.reintentos:2}",
         delayString = "${servicios.catalogo.reintento-espera-ms:1000}",
@@ -34,6 +35,7 @@ public class CatalogoRemoto {
         return llamar(() -> cliente.importarLote(new LoteImportacion(libros)));
     }
 
+    /** Pregunta a Catálogo cuántos libros tiene. */
     @Retryable(predicate = FalloTransitorio.class,
         maxRetriesString = "${servicios.catalogo.reintentos:2}",
         delayString = "${servicios.catalogo.reintento-espera-ms:1000}",
@@ -45,6 +47,7 @@ public class CatalogoRemoto {
         return libros;
     }
 
+    /** Pide a Catálogo que dé de alta sus copias en Préstamos. */
     @Retryable(predicate = FalloTransitorio.class,
         maxRetriesString = "${servicios.catalogo.reintentos:2}",
         delayString = "${servicios.catalogo.reintento-espera-ms:1000}",

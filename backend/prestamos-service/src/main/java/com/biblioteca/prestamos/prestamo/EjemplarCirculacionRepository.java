@@ -6,6 +6,7 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+/** Acceso a {@code ejemplares_circulacion}: qué copias existen y cuáles están libres. */
 public interface EjemplarCirculacionRepository extends JpaRepository<EjemplarCirculacion, Long> {
 
     /**

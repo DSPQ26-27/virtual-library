@@ -16,6 +16,7 @@ public record PrestamoResponse(
     EstadoPrestamo estado,
     boolean datosIncompletos
 ) {
+    /** Construye la respuesta; el código de la copia es {@code #id} si Catálogo no lo ha enviado. */
     public static PrestamoResponse from(Prestamo prestamo, String titulo) {
         var copia = prestamo.getEjemplar();
         String codigo = copia.getCodigo() != null ? copia.getCodigo() : "#" + copia.getEjemplarId();

@@ -15,9 +15,17 @@ import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
 import org.springframework.security.web.csrf.CsrfTokenRepository;
 import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
 
+/**
+ * Reglas de acceso del servicio de Usuarios: CSRF, login y registro públicos, administración solo
+ * para ADMIN y {@code /internal/**} solo con el token interno.
+ */
 @Configuration
 public class SecurityConfig {
 
+    /**
+     * Cadena de filtros: {@code /api/auth/csrf}, login y registro son públicos; {@code /api/usuarios/admin/**}
+     * exige ADMIN; {@code /internal/**} exige el token interno; el resto, estar autenticado.
+     */
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http, SeguridadComun seguridadComun,
             CsrfTokenRepository csrfTokenRepository) throws Exception {
@@ -54,6 +62,7 @@ public class SecurityConfig {
         return http.build();
     }
 
+    /** Codificador BCrypt: las contraseñas se guardan como hash, nunca en claro. */
     @Bean
     public PasswordEncoder passwordEncoder() {
         return new BCryptPasswordEncoder();

@@ -11,6 +11,7 @@ import org.springframework.web.method.annotation.MethodArgumentTypeMismatchExcep
 /** Filtros inválidos de US13 en el formato de errores común. */
 @RestControllerAdvice(assignableTypes = SupervisionPrestamosController.class)
 public class SupervisionExceptionHandler {
+    /** Filtro, página u orden no válidos: 400 {@code FILTROS_NO_VALIDOS}. */
     @ExceptionHandler({SupervisionPrestamosService.ConsultaInvalidaException.class, MethodArgumentTypeMismatchException.class})
     public ProblemDetail consultaInvalida(HttpServletRequest request) {
         return RespuestasErrorSeguridad.problema(HttpStatus.BAD_REQUEST, "FILTROS_NO_VALIDOS",

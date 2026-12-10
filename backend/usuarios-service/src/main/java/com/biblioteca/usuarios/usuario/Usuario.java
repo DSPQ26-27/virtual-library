@@ -2,6 +2,10 @@ package com.biblioteca.usuarios.usuario;
 
 import jakarta.persistence.*;
 
+/**
+ * Cuenta de la biblioteca (tabla {@code usuarios.usuarios}): nombre, correo único, hash BCrypt de la
+ * contraseña (nunca la contraseña), rol y si está activa.
+ */
 @Entity
 @Table(name = "usuarios")
 public class Usuario {
