@@ -74,3 +74,5 @@ Ejecución local del 10/12/2026: `./mvnw.cmd --batch-mode --no-transfer-progress
 Total: **546 casos JUnit**, sin fallos, errores ni omisiones. Los 515 métodos de origen conservan exactamente sus cuerpos (comparación ignorando espacios), no solo su cantidad. El límite mínimo de cobertura del 80 % pasa en los seis módulos con código.
 
 También se ejecutó `test` de forma independiente desde la carpeta de cada uno de los seis módulos, tras instalar el padre y comun-seguridad: **las seis ejecuciones terminaron en BUILD SUCCESS**. Los logs locales quedan en `output/tests-114*.log` (no se versionan). Los HTML completos se regeneran en target y los publica CI como artefactos.
+
+El refuerzo posterior de reglas y la nueva medición se documentan en [cobertura #116](cobertura-116.md).
